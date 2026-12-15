@@ -809,6 +809,66 @@ namespace Shade
             Kick();
         }
 
+        // ───────────────────────────── updates ─────────────────────────────
+
+        void AutoCheckUpdate()
+        {
+            if (!_cfg.AutoUpdate) return;
+            if (DateTime.UtcNow.Ticks - _cfg.UpdateChecked < TimeSpan.FromHours(20).Ticks) return;
+            var s = _upd.State;
+            if (s == Updater.St.Checking || s == Updater.St.Available || s == Updater.St.Downloading || s == Updater.St.Ready) return;
+            _cfg.UpdateChecked = DateTime.UtcNow.Ticks;
+            _cfg.Save();
+            _upd.Check();
+        }
+
+        /// <summary>The button in Settings: check, or download and install what was found.</summary>
+        void UpdateAction()
+        {
+            switch (_upd.State)
+            {
+                case Updater.St.Available: _upd.Download(); break;
+                case Updater.St.Checking:
+                case Updater.St.Downloading:
+                case Updater.St.Ready: break;
+                default:
+                    _cfg.UpdateChecked = DateTime.UtcNow.Ticks;
+                    _cfg.Save();
+                    _upd.Check();
+                    break;
+            }
+        }
+
+        Timer _updWait;
+
+        void OnUpdateChanged()
+        {
+            if (_upd.State == Updater.St.Ready) TryInstallUpdate();
+            Kick();
+        }
+
+        /// <summary>Something the restart would cut short: a recording, a capture, the editor, a screenshot being saved.</summary>
+        bool UpdateMustWait()
+        {
+            if (_rec != null || _overlay != null || _picker != null || _store.Busy) return true;
+            foreach (Form f in Application.OpenForms) if (f is Annotator) return true;
+            return false;
+        }
+
+        /// <summary>A verified installer is ready: hand over to it at the first quiet moment.</summary>
+        void TryInstallUpdate()
+        {
+            if (_upd.State != Updater.St.Ready || _quitting) { _updWait?.Stop(); return; }
+            if (UpdateMustWait())
+            {
+                if (_updWait == null) { _updWait = new Timer { Interval = 1000 }; _updWait.Tick += (s, e) => TryInstallUpdate(); }
+                _updWait.Start();
+                return;
+            }
+            _updWait?.Stop();
+            if (_upd.Install(AutoStart.Enabled)) Quit();
+        }
+
         void SetLang(int i)
         {
             _cfg.Lang = i == 1 ? "ru" : "en";

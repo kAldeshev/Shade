@@ -30,8 +30,11 @@ namespace Shade
         public double Pos = 0.5;
         public string Lang = "en";
         public int HotMods = 0, HotVk = 0;    // HotVk == 0 → AltGr (hold / double tap)
+        public int OpenMods = 0, OpenVk = 0;  // OpenVk == 0 → Alt + AltGr
         public bool ShowResult;
-        public bool HideBar;                  // no strip on the edge; open with Alt+AltGr / tray
+        public bool HideBar;
+        public bool AutoUpdate = true;        // look for a new release once a day
+        public long UpdateChecked;            // UTC ticks of the last automatic check                  // no strip on the edge; open with Alt+AltGr / tray
         public int KeepDays = 0;              // 0 → keep (last 10) forever
         public List<FieldItem> Items = DefaultItems();
         public List<string> Colors = new List<string>();
@@ -95,8 +98,12 @@ namespace Shade
                         case "lang": s.Lang = v == "ru" ? "ru" : "en"; break;
                         case "hotmods": int.TryParse(v, out s.HotMods); break;
                         case "hotvk": int.TryParse(v, out s.HotVk); break;
+                        case "openmods": int.TryParse(v, out s.OpenMods); break;
+                        case "openvk": int.TryParse(v, out s.OpenVk); break;
                         case "showresult": s.ShowResult = v == "1"; break;
                         case "hidebar": s.HideBar = v == "1"; break;
+                        case "autoupdate": s.AutoUpdate = v == "1"; break;
+                        case "updatechecked": long.TryParse(v, out s.UpdateChecked); break;
                         case "keepdays": int.TryParse(v, out s.KeepDays); break;
                         case "item":
                         {
@@ -162,8 +169,12 @@ namespace Shade
                 sb.Append("lang=").AppendLine(Lang);
                 sb.Append("hotmods=").AppendLine(HotMods.ToString());
                 sb.Append("hotvk=").AppendLine(HotVk.ToString());
+                sb.Append("openmods=").AppendLine(OpenMods.ToString());
+                sb.Append("openvk=").AppendLine(OpenVk.ToString());
                 sb.Append("showresult=").AppendLine(ShowResult ? "1" : "0");
                 sb.Append("hidebar=").AppendLine(HideBar ? "1" : "0");
+                sb.Append("autoupdate=").AppendLine(AutoUpdate ? "1" : "0");
+                sb.Append("updatechecked=").AppendLine(UpdateChecked.ToString());
                 sb.Append("keepdays=").AppendLine(KeepDays.ToString());
                 if (Items.Count == 0) sb.AppendLine("noitems=1");
                 foreach (var it in Items) sb.Append("item=").Append(Clean(it.Label)).Append('\u001F').AppendLine(Clean(it.Value));
@@ -189,15 +200,17 @@ namespace Shade
             try { Directory.CreateDirectory(Dir); File.WriteAllText(NotePath, text ?? "", new UTF8Encoding(false)); } catch { }
         }
 
-        public string HotkeyText()
+        public string HotkeyText() => HotVk == 0 ? "AltGr" : KeyText(HotMods, HotVk);
+        public string OpenKeyText() => OpenVk == 0 ? "Alt + AltGr" : KeyText(OpenMods, OpenVk);
+
+        static string KeyText(int mods, int vk)
         {
-            if (HotVk == 0) return "AltGr";
             var sb = new StringBuilder();
-            if ((HotMods & 8) != 0) sb.Append("Win + ");
-            if ((HotMods & 2) != 0) sb.Append("Ctrl + ");
-            if ((HotMods & 1) != 0) sb.Append("Alt + ");
-            if ((HotMods & 4) != 0) sb.Append("Shift + ");
-            sb.Append(KeyName(HotVk));
+            if ((mods & 8) != 0) sb.Append("Win + ");
+            if ((mods & 2) != 0) sb.Append("Ctrl + ");
+            if ((mods & 1) != 0) sb.Append("Alt + ");
+            if ((mods & 4) != 0) sb.Append("Shift + ");
+            sb.Append(KeyName(vk));
             return sb.ToString();
         }
 

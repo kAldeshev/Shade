@@ -38,6 +38,7 @@ namespace Shade
         readonly Settings _cfg = Settings.Load();
         readonly ShotStore _store;
         readonly VideoStore _videos = new VideoStore();
+        readonly Updater _upd = new Updater();
         readonly List<NoteItem> _notes;
         readonly Animator _a = new Animator();
         readonly Timer _frame = new Timer { Interval = 15 };
@@ -76,6 +77,7 @@ namespace Shade
             _poll.Tick += (s, e) => PollTick();
             _fsCheck.Tick += (s, e) => SlowTick();
             _sec.Tick += (s, e) => SecondTick();
+            _upd.Changed += OnUpdateChanged;
             _autoStart = AutoStart.Enabled;
             for (int i = 0; i < NPages; i++) _ksel[i] = -1;
             Animator.Speed = Native.ReducedMotion() ? 0.35f : 1f;
@@ -100,6 +102,7 @@ namespace Shade
             if (_cfg.Timers.Count > 0) { _sec.Start(); CheckTimers(); }
             Native.TrimMemory();
             TrimSoon();
+            After(20000, () => { Updater.CleanTemp(); AutoCheckUpdate(); });
         }
 
         // ───────────────────────────── layout ─────────────────────────────
@@ -232,6 +235,7 @@ namespace Shade
             _a.Set("tgv:hidebar", _cfg.HideBar ? 1 : 0);
             _autoStart = AutoStart.Enabled;
             _a.Set("tgv:auto", _autoStart ? 1 : 0);
+            _a.Set("tgv:autoupd", _cfg.AutoUpdate ? 1 : 0);
             _a.To("p", 1, 0.36f);
             _poll.Start();
             Kick();
@@ -323,6 +327,7 @@ namespace Shade
             {
                 bool a = _store.Prune(_cfg.KeepDays), b = _rec == null && _videos.Prune(_cfg.VideoKeepDays);
                 if (a || b) Render();
+                AutoCheckUpdate();
             }
         }
 
@@ -406,10 +411,11 @@ namespace Shade
             m.Popup += (s, e) =>
             {
                 m.MenuItems.Clear();
-                m.MenuItems.Add(L("Open", "Открыть") + "\tAlt+AltGr", (a, b) => OpenPinned(_page));
+                m.MenuItems.Add(L("Open", "Открыть") + "\t" + _cfg.OpenKeyText(), (a, b) => OpenPinned(_page));
                 m.MenuItems.Add(L("Settings", "Настройки"), (a, b) => OpenPinned(PSettings));
                 m.MenuItems.Add(_cfg.HideBar ? L("Show the bar", "Показать шторку") : L("Hide the bar", "Скрыть шторку"), (a, b) => SetHideBar(!_cfg.HideBar));
                 if (_rec != null) m.MenuItems.Add(L("Stop recording", "Остановить запись"), (a, b) => StopRecording());
+                if (_upd.State == Updater.St.Available) m.MenuItems.Add(L("Update to ", "Обновить до ") + Updater.Text(_upd.Latest), (a, b) => UpdateAction());
                 m.MenuItems.Add(L("Screenshots folder", "Папка со снимками"), (a, b) => OpenFolder());
                 m.MenuItems.Add(L("Recordings folder", "Папка с видео"), (a, b) => OpenVideoFolder());
                 m.MenuItems.Add(L("Reset size", "Сбросить размер"), (a, b) => { _cfg.Scale = 1.0; _cfg.PanelW = 740; _cfg.PanelH = 400; _cfg.Save(); Relayout(); Render(); });

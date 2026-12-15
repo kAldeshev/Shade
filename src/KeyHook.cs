@@ -7,7 +7,7 @@ namespace Shade
 {
     /// <summary>
     /// Low-level keyboard watcher for keys Windows can't register as hotkeys:
-    ///   Left Alt + AltGr (either order)       → AltAltGr (open / close the bar)
+    ///   Left Alt + AltGr (either order)       → AltAltGr (open / close the bar, when AltAltGrEnabled)
     ///   AltGr held ≥ 380 ms, nothing else     → Hold        (when CaptureEnabled)
     ///   AltGr tapped twice quickly            → DoubleTap   (when CaptureEnabled)
     /// AltGr + any other key is left alone, so typing special characters still works.
@@ -22,7 +22,7 @@ namespace Shade
         bool _down, _other, _fired, _lalt;
         long _downAt, _lastTap;
 
-        public bool CaptureEnabled;
+        public bool CaptureEnabled, AltAltGrEnabled = true;
         public event Action Hold, DoubleTap, AltAltGr;
 
         public KeyHook()
@@ -61,7 +61,7 @@ namespace Shade
                             if (!_lalt)
                             {
                                 _lalt = true;
-                                if (_down) { _other = true; _hold.Stop(); _lastTap = 0; Mask(); Post(AltAltGr); }
+                                if (_down) { _other = true; _hold.Stop(); _lastTap = 0; Mask(); if (AltAltGrEnabled) Post(AltAltGr); }
                             }
                         }
                         else _lalt = false;
@@ -74,7 +74,7 @@ namespace Shade
                             {
                                 _down = true; _other = false; _fired = false; _downAt = now;
                                 Mask();
-                                if (_lalt) { _other = true; _lastTap = 0; Post(AltAltGr); }
+                                if (_lalt) { _other = true; _lastTap = 0; if (AltAltGrEnabled) Post(AltAltGr); }
                                 else if (CaptureEnabled) { _hold.Stop(); _hold.Start(); }
                             }
                         }

@@ -34,7 +34,7 @@ in `Videos\Shade` are kept.
 | N | Notes | type a line and press Enter to add a note; click — edit, **−** — delete, drag — reorder |
 | T | Timers | timers, reminders at a date and time, alert sound |
 | C | Colors | pick any pixel on screen; the HEX code goes to the clipboard |
-| G | Settings | scale, panel width and height, hide the bar, position, language, shortcut, how long to keep screenshots and videos, reminders from notes, autostart |
+| G | Settings | scale, panel size, position, shortcuts, hide the bar, language, how long to keep screenshots and videos, date auto-detect, autostart, updates |
 
 Section letters follow the physical key, so they work in any keyboard layout.
 
@@ -42,7 +42,7 @@ Section letters follow the physical key, so they work in any keyboard layout.
 
 | Keys | Result |
 | --- | --- |
-| **Alt + AltGr** | open / close the panel with keyboard focus |
+| **Alt + AltGr** | open / close the panel with keyboard focus (Settings → *Open the bar* sets your own shortcut; Backspace while recording brings Alt + AltGr back) |
 | Letters | switch section |
 | Arrows, 1–9/0, Enter | select and copy |
 | P / E / Delete | pin / edit / delete the selected screenshot |
@@ -77,7 +77,7 @@ Dates and times written in plain English or Russian are recognized and highlight
 `tomorrow 9am`, `Fri 6pm`, `Dec 25 10:30`, `in 2 hours`, `завтра в 15:00`, `в пятницу вечером`,
 `25 декабря`, `20.12 в 10:30`, `через 20 минут`.
 
-Settings → *Reminders from notes*:
+Settings → *Auto-detect dates* (hover the ⓘ next to it for an explanation):
 - **Auto** — create a reminder right away
 - **Ask** — the note shows a *Remind / No* choice
 - **Off** — don't look for dates
@@ -90,7 +90,15 @@ the sounds and the list.
 ## Hide the bar
 
 Settings → *Hide the bar* removes the strip from the screen edge. Everything keeps working:
-Alt + AltGr, AltGr screenshots, timers, and the tray icon (click it to open the panel).
+the open shortcut, AltGr screenshots, timers, and the tray icon (click it to open the panel).
+
+## Updates
+
+Settings → *Updates* checks [Releases](https://github.com/kAldeshev/Shade/releases) for a newer version.
+With *Check automatically* on, Shade looks once a day in the background; a blue dot on Settings
+means an update is ready. **Update** downloads the installer, checks its SHA-256 against the
+checksum GitHub publishes for the release, installs it and starts Shade again. Nothing is installed
+if the checksum does not match. During a screen recording the update waits until the recording ends.
 
 ## Data
 

@@ -40,7 +40,8 @@ namespace Shade
         Point _pressPt;
 
         // hotkey
-        bool _recording, _recOther, _hotkeyOk = true, _autoStart;
+        bool _recording, _recOther, _hotkeyOk = true, _openOk = true, _autoStart;
+        int _recWhat;   // which shortcut is being recorded: 0 — screenshot, 1 — open the bar
 
         // ───────────────────────────── mouse ─────────────────────────────
 
@@ -111,7 +112,7 @@ namespace Shade
             if (_ek == EK.NoteIn && (h == null || h.Id != "nin")) CommitEdit(true);
             if (_ek == EK.NoteItem && (h == null || h.Id != "ni:" + _neId)) CommitEdit(true);
             if (_ek == EK.Timer && (h == null || (h.Id != "tin" && h.Id != "tgo"))) CommitEdit(true);
-            if (_recording && (h == null || h.Id != "row:hotkey")) CancelRecord(true);
+            if (_recording && (h == null || h.Id != (_recWhat == 0 ? "row:hotkey" : "row:openkey"))) CancelRecord(true);
             if (h != null && h.Id.StartsWith("slider:"))
             {
                 _slideKey = h.Id.Substring(7);
@@ -307,6 +308,7 @@ namespace Shade
             {
                 case Native.WM_HOTKEY:
                     if (m.WParam.ToInt32() == 1) OnHotkey();
+                    else if (m.WParam.ToInt32() == 2) ToggleByKeyboard();
                     return;
                 case Native.WM_KEYDOWN:
                 case Native.WM_SYSKEYDOWN:
@@ -717,14 +719,17 @@ namespace Shade
 
         // ───────────────────────────── hotkey recording ─────────────────────────────
 
-        void StartRecord()
+        void StartRecord(int what)
         {
             if (_recording) return;
             if (_ek != EK.None) CommitEdit(false);
             _recording = true;
+            _recWhat = what;
             _recOther = false;
+            // while recording, none of Shade's own shortcuts may fire
             Native.UnregisterHotKey(Handle, 1);
-            if (_hook != null) _hook.CaptureEnabled = false;
+            Native.UnregisterHotKey(Handle, 2);
+            if (_hook != null) { _hook.CaptureEnabled = false; _hook.AltAltGrEnabled = false; }
             EnsureFocus();
             Kick();
         }
@@ -740,7 +745,9 @@ namespace Shade
 
         void FinishRecord(int mods, int vk)
         {
-            _cfg.HotMods = mods; _cfg.HotVk = vk; _cfg.Save();
+            if (_recWhat == 0) { _cfg.HotMods = mods; _cfg.HotVk = vk; }
+            else { _cfg.OpenMods = mods; _cfg.OpenVk = vk; }
+            _cfg.Save();
             _recording = false;
             ApplyHotkey();
             if (!_kbdOpen) GiveBackFocus(true);
@@ -759,6 +766,7 @@ namespace Shade
             if (Native.GetKeyState(0x10) < 0) mods |= 4;
             if (Native.GetKeyState(0x5B) < 0 || Native.GetKeyState(0x5C) < 0) mods |= 8;
             if (vk == 0x1B && mods == 0) { CancelRecord(true); return; }
+            if (vk == 0x08 && mods == 0) { FinishRecord(0, 0); return; }   // Backspace → default (AltGr / Alt + AltGr)
             bool standalone = (vk >= 0x70 && vk <= 0x87) || vk == 0x2C || vk == 0x13 || vk == 0x91;
             if (mods == 0 && !standalone) return; // needs a modifier
             FinishRecord(mods, vk);
@@ -767,13 +775,14 @@ namespace Shade
         void RecordKeyUp(int vk, IntPtr lParam)
         {
             bool extended = ((lParam.ToInt64() >> 24) & 1) != 0;
-            if (vk == 0x12 && extended && !_recOther) FinishRecord(0, 0);   // AltGr alone
+            if (vk == 0x12 && extended && !_recOther) FinishRecord(0, 0);   // AltGr (or Alt + AltGr) alone → default
             else if (vk == 0x2C) FinishRecord(0, 0x2C);                      // PrtSc has no keydown
         }
 
         void ApplyHotkey()
         {
             Native.UnregisterHotKey(Handle, 1);
+            Native.UnregisterHotKey(Handle, 2);
             if (_hook == null)
             {
                 _hook = new KeyHook();
@@ -785,6 +794,10 @@ namespace Shade
             _hotkeyOk = _cfg.HotVk == 0
                 ? _hook.Installed
                 : Native.RegisterHotKey(Handle, 1, (uint)_cfg.HotMods | 0x4000, (uint)_cfg.HotVk);
+            _hook.AltAltGrEnabled = _cfg.OpenVk == 0;
+            _openOk = _cfg.OpenVk == 0
+                ? _hook.Installed
+                : Native.RegisterHotKey(Handle, 2, (uint)_cfg.OpenMods | 0x4000, (uint)_cfg.OpenVk);
         }
     }
 }

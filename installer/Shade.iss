@@ -2,7 +2,7 @@
 ; Per-user install: no administrator rights needed.
 
 #define AppName "Shade"
-#define AppVersion "1.0.0"
+#define AppVersion "1.0.1"
 #define AppExe "Shade.exe"
 #define Bin "..\bin\Release\net48"
 
@@ -68,6 +68,26 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:Launch}"; Flags: nowait postinsta
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "StopShade"
 
 [Code]
+// An update started from inside Shade (/RELAUNCH) closes it first, so start it again at the end:
+// after a successful install, and also when setup failed or stopped, so Shade never stays closed.
+procedure DeinitializeSetup;
+var
+  Dir: String;
+  Code: Integer;
+begin
+  if Pos('/RELAUNCH', Uppercase(GetCmdTail)) = 0 then Exit;
+  Dir := '';
+  try
+    Dir := ExpandConstant('{app}');
+  except
+    Dir := '';
+  end;
+  if Dir = '' then
+    RegQueryStringValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{3C975FF4-672A-4790-A694-19009E308C31}_is1', 'InstallLocation', Dir);
+  if (Dir <> '') and FileExists(AddBackslash(Dir) + '{#AppExe}') then
+    ShellExec('', AddBackslash(Dir) + '{#AppExe}', '', '', SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
 // Shade allows one running copy. Stop any copy (also one started from another folder)
 // so the new one can start; notes and settings are saved as you type, nothing is lost.
 function PrepareToInstall(var NeedsRestart: Boolean): String;

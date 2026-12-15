@@ -159,6 +159,8 @@ namespace Shade
                 Gfx.Text(g, NavGlyph[i], F.Icon, C(gc), new RectangleF(r.X + 8, r.Y, 26, r.Height), F.Center);
                 Gfx.Text(g, NavLabel(i), sel ? F.BodySb : F.Body, C(T.Text), new RectangleF(r.X + 42, r.Y, r.Width - 70, r.Height), F.Left);
                 KeyBadge(g, PageKeys[i].ToString(), new RectangleF(r.Right - 26, r.Y + 9, 18, 18));
+                if (i == PSettings && _upd.State == Updater.St.Available)
+                    Gfx.Fill(g, new RectangleF(r.X + 27, r.Y + 7, 8, 8), 4, C(T.Accent));   // an update is waiting
                 AddHit(id, r, () => { GoPage(ii); EnsureFocus(); });
             }
         }
@@ -945,6 +947,18 @@ namespace Shade
             Row(g, ref y, L("Position", "Положение"), null, false, null, cy =>
                 Segmented(g, "pos", new[] { L("Top", "Сверху"), L("Bottom", "Снизу"), L("Left", "Слева"), L("Right", "Справа") }, _cfg.Edge, CX + CW, cy, 68, SetEdge), controlW: 290);
 
+            bool recOpen = _recording && _recWhat == 1, recShot = _recording && _recWhat == 0;
+            string openSub = !_openOk
+                ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
+                : recOpen
+                    ? L("Esc — cancel · Backspace — back to Alt + AltGr", "Esc — отмена · Backspace — вернуть Alt + AltGr")
+                    : L("Click to set your own shortcut", "Нажмите, чтобы задать своё сочетание");
+            Row(g, ref y, L("Open the bar", "Открыть шторку"), openSub, !_openOk, "row:openkey", cy => KeyChip(g, 1, CX + CW, cy), () => StartRecord(1), controlW: 190);
+
+            string ok = _cfg.OpenKeyText();
+            Row(g, ref y, L("Hide the bar", "Скрыть шторку"), L("No strip on the edge · open with " + ok + " or the tray icon", "Полоски у края не будет · открывать " + ok + " или значком в трее"), false, "row:hidebar",
+                cy => Toggle(g, "hidebar", CX + CW, cy), () => SetHideBar(!_cfg.HideBar), controlW: 60);
+
             var screens = System.Windows.Forms.Screen.AllScreens;
             if (screens.Length > 1)
             {
@@ -959,16 +973,19 @@ namespace Shade
 
             string hkSub = !_hotkeyOk
                 ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
-                : _cfg.HotVk == 0
-                    ? L("Hold — area · Double-tap — full screen", "Удерживать — область · Дважды — весь экран")
-                    : L("Press — area · Twice — full screen", "Нажать — область · Дважды — весь экран");
-            Row(g, ref y, L("Screenshot key", "Клавиша скриншота"), hkSub, !_hotkeyOk, "row:hotkey", cy => KeyChip(g, CX + CW, cy), StartRecord);
+                : recShot
+                    ? L("Esc — cancel · AltGr alone or Backspace — AltGr mode", "Esc — отмена · AltGr или Backspace — режим AltGr")
+                    : _cfg.HotVk == 0
+                        ? L("Hold — area · Double-tap — full screen", "Удерживать — область · Дважды — весь экран")
+                        : L("Press — area · Twice — full screen", "Нажать — область · Дважды — весь экран");
+            Row(g, ref y, L("Screenshot", "Скриншот"), hkSub, !_hotkeyOk, "row:hotkey", cy => KeyChip(g, 0, CX + CW, cy), () => StartRecord(0), controlW: 190);
 
-            Row(g, ref y, L("Open the bar", "Открыть шторку"), L("Letters switch sections · Esc closes", "Буквы — разделы · Esc — закрыть"), false, null,
-                cy => Chip(g, "Alt + AltGr", CX + CW, cy, false));
-
-            Row(g, ref y, L("Hide the bar", "Скрыть шторку"), L("No strip on the edge · open with Alt + AltGr or the tray icon", "Полоски у края не будет · открывать Alt + AltGr или значком в трее"), false, "row:hidebar",
-                cy => Toggle(g, "hidebar", CX + CW, cy), () => SetHideBar(!_cfg.HideBar));
+            Row(g, ref y, L("Show result after capture", "Показывать результат"), L("Preview card in the corner of the screen", "Карточка с превью в углу экрана"), false, "row:result",
+                cy => Toggle(g, "result", CX + CW, cy), () =>
+                {
+                    _cfg.ShowResult = !_cfg.ShowResult; _cfg.Save();
+                    _a.To("tgv:result", _cfg.ShowResult ? 1 : 0, 0.28f); Kick();
+                }, controlW: 60);
 
             Row(g, ref y, L("Keep screenshots", "Хранить скриншоты"), L("At most the last 10", "Не больше последних 10"), false, null, cy =>
                 Segmented(g, "keep", new[] { L("Always", "Всегда"), L("1 day", "1 день"), L("7 days", "7 дней"), L("30 days", "30 дней") },
@@ -978,22 +995,55 @@ namespace Shade
                 Segmented(g, "vkeep", new[] { L("Always", "Всегда"), L("1 day", "1 день"), L("7 days", "7 дней"), L("30 days", "30 дней") },
                     IndexOfDays(_cfg.VideoKeepDays), CX + CW, cy, 66, SetVideoKeep), controlW: 280);
 
-            Row(g, ref y, L("Reminders from notes", "Напоминания из заметок"), L("When a note has a date or time", "Когда в заметке есть дата или время"), false, null, cy =>
-                Segmented(g, "nrem", new[] { L("Auto", "Сами"), L("Ask", "Спрашивать"), L("Off", "Выкл.") }, _cfg.NoteRemind, CX + CW, cy, 86, SetNoteRemind), controlW: 270);
-
-            Row(g, ref y, L("Show result after capture", "Показывать результат"), L("Preview card in the corner of the screen", "Карточка с превью в углу экрана"), false, "row:result",
-                cy => Toggle(g, "result", CX + CW, cy), () =>
-                {
-                    _cfg.ShowResult = !_cfg.ShowResult; _cfg.Save();
-                    _a.To("tgv:result", _cfg.ShowResult ? 1 : 0, 0.28f); Kick();
-                });
+            Row(g, ref y, L("Auto-detect dates", "Автораспознавание"), null, false, null, cy =>
+                Segmented(g, "nrem", new[] { L("Auto", "Авто"), L("Ask", "Спрашивать"), L("Off", "Выкл.") }, _cfg.NoteRemind, CX + CW, cy, 86, SetNoteRemind),
+                controlW: 270, infoId: "info:nrem");
 
             Row(g, ref y, L("Launch at startup", "Запускать вместе с Windows"), null, false, "row:auto",
                 cy => Toggle(g, "auto", CX + CW, cy), () =>
                 {
                     AutoStart.Enabled = !_autoStart; _autoStart = AutoStart.Enabled;
                     _a.To("tgv:auto", _autoStart ? 1 : 0, 0.28f); Kick();
-                });
+                }, controlW: 60);
+
+            // updates
+            string uv = Updater.Text(_upd.Current), usub, ubtn;
+            Color? ucol = null;
+            bool uact = false;
+            switch (_upd.State)
+            {
+                case Updater.St.Checking:
+                    usub = L("Version " + uv + " · checking…", "Версия " + uv + " · проверка…"); ubtn = L("Checking…", "Проверка…"); break;
+                case Updater.St.UpToDate:
+                    usub = L("Version " + uv + " — the latest", "Версия " + uv + " — последняя"); ubtn = L("Check", "Проверить"); ucol = T.Green; break;
+                case Updater.St.Available:
+                    string lv = Updater.Text(_upd.Latest);
+                    if (_upd.CanInstall) { usub = L("Version " + lv + " is available", "Доступна версия " + lv); ubtn = L("Update", "Обновить"); }
+                    else { usub = L("Version " + lv + " — download it on GitHub", "Версия " + lv + " — скачайте на GitHub"); ubtn = L("Open", "Открыть"); }
+                    ucol = T.Accent; uact = true; break;
+                case Updater.St.Downloading:
+                    usub = L("Downloading… ", "Загрузка… ") + _upd.Percent + "%"; ubtn = _upd.Percent + "%"; break;
+                case Updater.St.Ready:
+                    usub = _rec != null ? L("Installs when the recording ends", "Установится после записи")
+                        : UpdateMustWait() ? L("Installs when you finish", "Установится, когда закончите")
+                        : L("Installing…", "Установка…");
+                    ubtn = "…"; break;
+                case Updater.St.Failed:
+                    usub = _upd.Error == "net" ? L("No connection to GitHub", "Нет связи с GitHub")
+                        : _upd.Error == "checksum" ? L("The download was damaged — try again", "Файл повреждён — попробуйте ещё раз")
+                        : L("Couldn't check for updates", "Не удалось проверить обновления");
+                    ucol = T.Red; ubtn = L("Retry", "Повторить"); break;
+                default:
+                    usub = L("Version ", "Версия ") + uv; ubtn = L("Check", "Проверить"); break;
+            }
+            Row(g, ref y, L("Updates", "Обновления"), usub, false, "row:update", cy => Chip(g, ubtn, CX + CW, cy, uact), UpdateAction, controlW: 150, subColor: ucol);
+            Row(g, ref y, L("Check automatically", "Проверять автоматически"), L("Once a day, in the background", "Раз в день, в фоне"), false, "row:autoupd",
+                cy => Toggle(g, "autoupd", CX + CW, cy), () =>
+                {
+                    _cfg.AutoUpdate = !_cfg.AutoUpdate; _cfg.Save();
+                    _a.To("tgv:autoupd", _cfg.AutoUpdate ? 1 : 0, 0.28f); Kick();
+                    if (_cfg.AutoUpdate) AutoCheckUpdate();
+                }, controlW: 60);
 
             string q = L("Quit Shade", "Выйти из Shade");
             float qw = Gfx.MeasureW(g, q, F.SmallSb) + 20;
@@ -1001,15 +1051,76 @@ namespace Shade
             Gfx.Fill(g, qr, 8, C(T.Sel, H("quit") + P("quit")));
             Gfx.Text(g, q, F.SmallSb, C(T.Red), qr, F.Center);
             AddHit("quit", qr, Quit);
-            Gfx.Text(g, "Shade 1.0", F.Caption, C(T.Text3), new RectangleF(CX, y + 10, CW, 28), F.Right);
+            Gfx.Text(g, "Shade " + Updater.Text(_upd.Current), F.Caption, C(T.Text3), new RectangleF(CX, y + 10, CW, 28), F.Right);
             y += 46;
 
             EndScroll(g, PSettings, st, area, y + sc - area.Y);
+
+            // the tip floats above the list, outside its clip
+            float tv = H("info:nrem");
+            if (tv > 0.01f && _infoAnchor.HasValue) DrawInfoTip(g, _infoAnchor.Value, tv, L("Auto-detect dates", "Автораспознавание"), new[]
+            {
+                L("Shade looks for a date or time written in plain words in your notes — “tomorrow 3pm”, “Fri 6pm”, “Dec 25”, “in 2 hours”, “завтра в 15:00”. What it finds is highlighted in the note.",
+                  "Shade ищет в заметках дату и время, написанные простыми словами: «завтра в 15:00», «в пятницу вечером», «25 декабря», «через 2 часа», «Fri 6pm». Найденное подсвечивается в тексте заметки."),
+                L("Auto — a reminder is created right away.", "Авто — напоминание создаётся сразу."),
+                L("Ask — the note shows “Remind / No” and you decide.", "Спрашивать — у заметки появятся кнопки «Напомнить / Нет», решаете вы."),
+                L("Off — dates are not looked for.", "Выкл. — даты не ищутся."),
+                L("Reminders also appear in Timers, sound the chosen alert and stay linked to their note.",
+                  "Напоминания появляются и в Таймерах, звучат выбранным сигналом и остаются связаны со своей заметкой."),
+            });
+        }
+
+        RectangleF? _infoAnchor;
+        readonly List<int> _tipLS = new List<int>(), _tipLL = new List<int>();
+
+        /// <summary>Popover with an explanation next to an (i) icon; fades and slides in with the hover spring.</summary>
+        void DrawInfoTip(Graphics g, RectangleF anchor, float v, string title, string[] paras)
+        {
+            const float pad = 14, lh = 16, gap = 6;
+            float w = Math.Min(CW + 20, 500), tw = w - 2 * pad;
+            // measure
+            float h = pad + 20;
+            var lines = new List<string>[paras.Length];
+            for (int i = 0; i < paras.Length; i++)
+            {
+                Gfx.Wrap(paras[i], F.Small, tw, _tipLS, _tipLL);
+                lines[i] = new List<string>();
+                for (int k = 0; k < _tipLS.Count; k++) lines[i].Add(paras[i].Substring(_tipLS[k], _tipLL[k]));
+                h += lines[i].Count * lh + (i < paras.Length - 1 ? gap : 0);
+            }
+            h += pad;
+            float x = Gfx.Clamp(anchor.X - 20, CX - 10, CX + CW + 10 - w);
+            // below the icon, else above; if neither fits, the roomier side, kept inside the panel
+            float below = anchor.Bottom + 8, above = anchor.Y - 8 - h, y;
+            if (below + h <= PH - 8) y = below;
+            else if (above >= 8) y = above;
+            else y = PH - anchor.Bottom > anchor.Y ? Math.Max(8, PH - 8 - h) : 8;
+            float slide = (1 - v) * 6 * (y > anchor.Y ? -1 : 1);
+            var r = new RectangleF(x, y + slide, w, h);
+
+            float old = _alpha;
+            _alpha *= v;
+            Gfx.Shadow(g, r, 12, 18, (T.Dark ? 0.5f : 0.16f) * _alpha);
+            Gfx.Fill(g, r, 12, C(T.Dark ? T.Thumb : Color.White));
+            Gfx.Stroke(g, r, 12, C(T.Hairline), 1 / S);
+            float ty = r.Y + pad;
+            Gfx.Text(g, title, F.SmallSb, C(T.Text), new RectangleF(r.X + pad, ty, tw, 18), F.Left);
+            ty += 20;
+            for (int i = 0; i < paras.Length; i++)
+            {
+                foreach (var line in lines[i])
+                {
+                    Gfx.Text(g, line, F.Small, C(i == 0 || i == paras.Length - 1 ? T.Text2 : T.Text), new RectangleF(r.X + pad, ty, tw + 20, lh), F.Edit);
+                    ty += lh;
+                }
+                ty += gap;
+            }
+            _alpha = old;
         }
 
         static int IndexOfDays(int days) { int i = Array.IndexOf(KeepOptions, (double)days); return i < 0 ? 0 : i; }
 
-        void Row(Graphics g, ref float y, string label, string sub, bool subWarn, string rowId, Action<float> control, Action click = null, float controlW = 250)
+        void Row(Graphics g, ref float y, string label, string sub, bool subWarn, string rowId, Action<float> control, Action click = null, float controlW = 250, string infoId = null, Color? subColor = null)
         {
             const float h = 52;
             var row = new RectangleF(CX, y, CW, h);
@@ -1023,7 +1134,18 @@ namespace Shade
             else
             {
                 Gfx.Text(g, label, F.Body, C(T.Text), new RectangleF(CX, y + 8, Math.Max(lw, 200), 20), F.Left);
-                Gfx.Text(g, sub, F.Caption, C(subWarn ? T.Red : T.Text2), new RectangleF(CX, y + 28, Math.Max(lw, 200), 16), F.Left);
+                Gfx.Text(g, sub, F.Caption, C(subWarn ? T.Red : subColor ?? T.Text2), new RectangleF(CX, y + 28, Math.Max(lw, 200), 16), F.Left);
+            }
+            if (infoId != null)
+            {
+                // (i) right after the label; hovering it shows the explanation (drawn by the page)
+                float ly = sub == null ? y + h / 2 : y + 18;
+                var ir = new RectangleF(CX + Gfx.MeasureW(g, label, F.Body) + 6, ly - 10, 20, 20);
+                float hv = H(infoId);
+                Gfx.Fill(g, ir, 10, C(T.Sel, hv * 1.2f));
+                Gfx.Text(g, "\uE946", F.IconXs, C(Gfx.Mix(T.Text3, T.Accent, hv)), ir, F.Center);
+                AddHit(infoId, RectangleF.Inflate(ir, 4, 4), null);
+                _infoAnchor = ir;
             }
             control(y + h / 2);
             using (var pen = new Pen(C(T.Hairline), 1 / S)) g.DrawLine(pen, CX, y + h, CX + CW, y + h);
@@ -1070,8 +1192,12 @@ namespace Shade
             Gfx.Text(g, s, F.SmallSb, C(active ? T.Accent : T.Text), r, F.Center);
         }
 
-        void KeyChip(Graphics g, float right, float cy) =>
-            Chip(g, _recording ? L("Press a key or shortcut…", "Нажмите клавишу или сочетание…") : _cfg.HotkeyText(), right, cy, _recording);
+        /// <param name="what">0 — screenshot key, 1 — open the bar</param>
+        void KeyChip(Graphics g, int what, float right, float cy)
+        {
+            bool rec = _recording && _recWhat == what;
+            Chip(g, rec ? L("Press a shortcut…", "Нажмите сочетание…") : what == 0 ? _cfg.HotkeyText() : _cfg.OpenKeyText(), right, cy, rec);
+        }
 
         readonly Dictionary<string, RectangleF> _tracks = new Dictionary<string, RectangleF>();
 

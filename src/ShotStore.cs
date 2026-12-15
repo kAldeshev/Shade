@@ -67,10 +67,15 @@ namespace Shade
             catch { return null; }
         }
 
+        int _saving;
+        /// <summary>A screenshot is still being written to disk.</summary>
+        public bool Busy => Volatile.Read(ref _saving) > 0;
+
         /// <summary>Takes ownership of bmp: saves it in the background, then calls done on the UI thread.</summary>
         public void Add(Bitmap bmp, Action<Shot> done)
         {
             string name = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".png";
+            Interlocked.Increment(ref _saving);
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 Shot s = null;
@@ -84,7 +89,7 @@ namespace Shade
                     s = new Shot { Path = p, Thumb = th };
                 }
                 catch { }
-                finally { bmp.Dispose(); }
+                finally { bmp.Dispose(); Interlocked.Decrement(ref _saving); }
                 try
                 {
                     _ui.BeginInvoke(new Action(() =>
