@@ -25,6 +25,7 @@ namespace Shade
     {
         public double Scale = 1.0;            // 0.1 … 1.3
         public int PanelW = 740, PanelH = 400; // panel size at 100 %, logical px
+        public int BarLen = 72, BarThick = 5;   // the collapsed bar on the edge, px at 100 % Windows scaling
         public int Edge = 1;                  // 0 top, 1 bottom, 2 left, 3 right
         public string Monitor = "";
         public double Pos = 0.5;
@@ -46,6 +47,7 @@ namespace Shade
 
         public const double MinScale = 0.1, MaxScale = 1.3;
         public const int MinPW = 700, MaxPW = 1400, MinPH = 360, MaxPH = 900;
+        public const int MinBL = 40, MaxBL = 300, MinBT = 3, MaxBT = 12;
 
         public bool Ru => Lang == "ru";
         public string L(string en, string ru) => Ru ? ru : en;
@@ -92,6 +94,8 @@ namespace Shade
                         case "scale": double.TryParse(v, NumberStyles.Float, inv, out s.Scale); break;
                         case "panelw": int.TryParse(v, out s.PanelW); break;
                         case "panelh": int.TryParse(v, out s.PanelH); break;
+                        case "barlen": int.TryParse(v, out s.BarLen); break;
+                        case "barthick": int.TryParse(v, out s.BarThick); break;
                         case "edge": int.TryParse(v, out s.Edge); break;
                         case "monitor": s.Monitor = v; break;
                         case "pos": double.TryParse(v, NumberStyles.Float, inv, out s.Pos); break;
@@ -142,6 +146,8 @@ namespace Shade
             if (s.Scale < MinScale || s.Scale > MaxScale) s.Scale = 1.0;
             if (s.PanelW < MinPW || s.PanelW > MaxPW) s.PanelW = 740;
             if (s.PanelH < MinPH || s.PanelH > MaxPH) s.PanelH = 400;
+            if (s.BarLen < MinBL || s.BarLen > MaxBL) s.BarLen = 72;
+            if (s.BarThick < MinBT || s.BarThick > MaxBT) s.BarThick = 5;
             if (s.Edge < 0 || s.Edge > 3) s.Edge = 1;
             if (s.Pos < 0 || s.Pos > 1) s.Pos = 0.5;
             if (s.KeepDays < 0) s.KeepDays = 0;
@@ -163,6 +169,8 @@ namespace Shade
                 sb.Append("scale=").AppendLine(Scale.ToString(inv));
                 sb.Append("panelw=").AppendLine(PanelW.ToString(inv));
                 sb.Append("panelh=").AppendLine(PanelH.ToString(inv));
+                sb.Append("barlen=").AppendLine(BarLen.ToString(inv));
+                sb.Append("barthick=").AppendLine(BarThick.ToString(inv));
                 sb.Append("edge=").AppendLine(Edge.ToString());
                 sb.Append("monitor=").AppendLine(Monitor ?? "");
                 sb.Append("pos=").AppendLine(Pos.ToString(inv));

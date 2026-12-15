@@ -199,6 +199,40 @@ namespace Shade
         public static float MeasureW(Graphics g, string s, Font f) =>
             string.IsNullOrEmpty(s) ? 0 : g.MeasureString(s, f, PointF.Empty, F.Measure).Width;
 
+        static readonly System.Collections.Generic.Dictionary<string, float> _ink = new System.Collections.Generic.Dictionary<string, float>();
+
+        /// <summary>
+        /// Where the drawn letters really end (ink, not advance width) for text drawn with the F.* formats
+        /// at this scale: grid-fitting shifts glyphs by a pixel or two, so the text is drawn once off-screen
+        /// exactly as the panel draws it and its rightmost inked column is found. Cached.
+        /// </summary>
+        public static float InkRight(string s, Font f, float scale)
+        {
+            if (string.IsNullOrEmpty(s)) return 0;
+            string key = f.Name + "|" + f.Size + "|" + f.Style + "|" + scale + "|" + s;
+            if (_ink.TryGetValue(key, out float r)) return r;
+            float lw = MeasureW(s, f) + 8, lh = f.Size * 2;
+            int w = (int)Math.Ceiling(lw * scale) + 2, h = (int)Math.Ceiling(lh * scale) + 2;
+            r = lw - 8;
+            using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.Clear(Color.White);
+                g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+                g.ScaleTransform(scale, scale);
+                g.DrawString(s, f, Brushes.Black, new RectangleF(0, 0, lw, lh), F.Left);
+                for (int x = w - 1; x >= 0; x--)
+                {
+                    bool ink = false;
+                    for (int y = 0; y < h && !ink; y++) ink = bmp.GetPixel(x, y).R < 160;
+                    if (ink) { r = (x + 1) / scale; break; }
+                }
+            }
+            if (_ink.Count > 64) _ink.Clear();
+            _ink[key] = r;
+            return r;
+        }
+
         // Device-independent measuring surface (fonts are in logical px, so results are logical px).
         static readonly Bitmap _mb = new Bitmap(1, 1);
         static readonly Graphics _mg = MakeMG();

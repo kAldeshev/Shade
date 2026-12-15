@@ -207,11 +207,28 @@ namespace Shade
 
         // ── slider ──
 
-        double SliderMin(string k) => k == "scale" ? Settings.MinScale : k == "pw" ? Settings.MinPW : Settings.MinPH;
-        double SliderMax(string k) => k == "scale" ? Settings.MaxScale : k == "pw" ? Settings.MaxPW : Settings.MaxPH;
-        double SliderStep(string k) => k == "scale" ? 0.05 : 10;
-        double SliderDefault(string k) => k == "scale" ? 1.0 : k == "pw" ? 740 : 400;
-        double SliderValue(string k) => _slideKey == k ? _sliderVal : k == "scale" ? _cfg.Scale : k == "pw" ? _cfg.PanelW : _cfg.PanelH;
+        // keys: scale, pw / ph (panel width / height), blen / bth (collapsed bar length / thickness)
+        double SliderMin(string k)
+        {
+            switch (k) { case "scale": return Settings.MinScale; case "pw": return Settings.MinPW; case "ph": return Settings.MinPH; case "blen": return Settings.MinBL; default: return Settings.MinBT; }
+        }
+        double SliderMax(string k)
+        {
+            switch (k) { case "scale": return Settings.MaxScale; case "pw": return Settings.MaxPW; case "ph": return Settings.MaxPH; case "blen": return Settings.MaxBL; default: return Settings.MaxBT; }
+        }
+        double SliderStep(string k)
+        {
+            switch (k) { case "scale": return 0.05; case "blen": return 2; case "bth": return 1; default: return 10; }
+        }
+        double SliderDefault(string k)
+        {
+            switch (k) { case "scale": return 1.0; case "pw": return 740; case "ph": return 400; case "blen": return 72; default: return 5; }
+        }
+        double SliderValue(string k)
+        {
+            if (_slideKey == k) return _sliderVal;
+            switch (k) { case "scale": return _cfg.Scale; case "pw": return _cfg.PanelW; case "ph": return _cfg.PanelH; case "blen": return _cfg.BarLen; default: return _cfg.BarThick; }
+        }
         string SliderText(string k, double v) => k == "scale" ? (int)Math.Round(v * 100) + "%" : ((int)Math.Round(v)).ToString();
 
         void UpdateSlider(float lx)
@@ -229,7 +246,9 @@ namespace Shade
             v = Math.Max(SliderMin(k), Math.Min(SliderMax(k), v));
             if (k == "scale") _cfg.Scale = v;
             else if (k == "pw") _cfg.PanelW = (int)Math.Round(v);
-            else _cfg.PanelH = (int)Math.Round(v);
+            else if (k == "ph") _cfg.PanelH = (int)Math.Round(v);
+            else if (k == "blen") _cfg.BarLen = (int)Math.Round(v);
+            else _cfg.BarThick = (int)Math.Round(v);
             _cfg.Save();
             Relayout();
             _graceUntil = Now + 2000;
@@ -389,7 +408,7 @@ namespace Shade
             }
             if (_state != St.Expanded) return false;
             _kbd = true;
-            if (vk == 0x1B) { Collapse(); return true; }
+            if (vk == 0x1B) { if (_page == PSettings && _setSub != 0) OpenSub(0); else Collapse(); return true; }
             if (!ctrl && !alt && vk >= 'A' && vk <= 'Z')
             {
                 int pi = Array.IndexOf(PageKeys, (char)vk);
@@ -483,6 +502,7 @@ namespace Shade
                 }
                 case PSettings:
                     if (vk == 0x26 || vk == 0x28) { ScrollBy(PSettings, vk == 0x26 ? -52 : 52); return true; }
+                    if ((vk == 0x08 || vk == 0x25) && _setSub != 0) { OpenSub(0); return true; }   // Backspace / ← — back
                     break;
             }
             Kick();

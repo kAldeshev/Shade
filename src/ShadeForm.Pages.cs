@@ -933,31 +933,131 @@ namespace Shade
 
         // ───────── Settings ─────────
 
+        // ───────── settings: a top level and three sub-pages ─────────
+
+        int _setSub;   // 0 — top level, 1 — expanded bar, 2 — collapsed bar, 3 — screenshots & recording
+
+        string SubTitle(int s) => s == 1 ? L("Expanded bar", "Раскрытая шторка")
+            : s == 2 ? L("Collapsed bar", "Свёрнутая шторка")
+            : L("Screenshots & recording", "Скриншоты и запись экрана");
+
+        /// <summary>Into a sub-page (from the right) or back to the top level (from the left).</summary>
+        void OpenSub(int s)
+        {
+            if (s == _setSub) return;
+            if (_recording) CancelRecord(false);
+            _a.Set("subx", s == 0 ? -1 : 1);
+            _a.To("subx", 0, 0.32f);
+            _setSub = s;
+            _scrollT[PSettings] = 0;
+            _a.Set("scroll:" + PSettings, 0);
+            Kick();
+        }
+
         void DrawSettings(Graphics g)
         {
-            Header(g, L("Settings", "Настройки"), null);
+            _infoAnchor = null;
+            float sx = _a.Get("subx", 0), a0 = _alpha;
+            var slide = g.Save();
+            g.TranslateTransform(sx * 28, 0);
+            _alpha = a0 * (1 - Math.Min(1, Math.Abs(sx)) * 0.9f);
+
+            if (_setSub == 0) Header(g, L("Settings", "Настройки"), null);
+            else
+            {
+                // ‹ back, then the sub-page title
+                var br = new RectangleF(CX - 8, 17, 28, 28);
+                Gfx.Fill(g, br, 8, C(T.Sel, H("set:back") * 1.2f + P("set:back")));
+                Gfx.Text(g, "\uE76B", F.IconSm, C(T.Accent), br, F.Center);
+                AddHit("set:back", br, () => OpenSub(0));
+                Gfx.Text(g, SubTitle(_setSub), F.Title, C(T.Text), new RectangleF(CX + 26, 16, CW - 26, 30), F.Left);
+            }
+
             var area = ScrollArea(58);
             float sc = BeginScroll(g, PSettings, area, out var st);
             float y = area.Y - sc;
+            switch (_setSub)
+            {
+                case 1: SettingsExpanded(g, ref y); break;
+                case 2: SettingsCollapsed(g, ref y); break;
+                case 3: SettingsCapture(g, ref y); break;
+                default: SettingsMain(g, ref y); break;
+            }
+            EndScroll(g, PSettings, st, area, y + sc - area.Y);
 
-            Row(g, ref y, L("Scale", "Масштаб шторки"), null, false, null, cy => Slider(g, "scale", CX + CW, cy));
-            Row(g, ref y, L("Width", "Ширина шторки"), null, false, null, cy => Slider(g, "pw", CX + CW, cy));
-            Row(g, ref y, L("Height", "Высота шторки"), null, false, null, cy => Slider(g, "ph", CX + CW, cy));
+            // the tip floats above the list, outside its clip
+            float tv = H("info:nrem");
+            if (tv > 0.01f && _infoAnchor.HasValue) DrawInfoTip(g, _infoAnchor.Value, tv, L("Auto-detect dates", "Автораспознавание"), new[]
+            {
+                L("Shade looks for a date or time written in plain words in your notes — “tomorrow 3pm”, “Fri 6pm”, “Dec 25”, “in 2 hours”, “завтра в 15:00”. What it finds is highlighted in the note.",
+                  "Shade ищет в заметках дату и время, написанные простыми словами: «завтра в 15:00», «в пятницу вечером», «25 декабря», «через 2 часа», «Fri 6pm». Найденное подсвечивается в тексте заметки."),
+                L("Auto — a reminder is created right away.", "Авто — напоминание создаётся сразу."),
+                L("Ask — the note shows “Remind / No” and you decide.", "Спрашивать — у заметки появятся кнопки «Напомнить / Нет», решаете вы."),
+                L("Off — dates are not looked for.", "Выкл. — даты не ищутся."),
+                L("Reminders also appear in Timers, sound the chosen alert and stay linked to their note.",
+                  "Напоминания появляются и в Таймерах, звучат выбранным сигналом и остаются связаны со своей заметкой."),
+            });
+            g.Restore(slide);
+            _alpha = a0;
+        }
+
+        RectangleF? _infoAnchor;
+        readonly List<int> _tipLS = new List<int>(), _tipLL = new List<int>();
+
+        /// <summary>Popover with an explanation next to an (i) icon; fades and slides in with the hover spring.</summary>
+        void DrawInfoTip(Graphics g, RectangleF anchor, float v, string title, string[] paras)
+        {
+            const float pad = 14, lh = 16, gap = 6;
+            float w = Math.Min(CW + 20, 500), tw = w - 2 * pad;
+            // measure
+            float h = pad + 20;
+            var lines = new List<string>[paras.Length];
+            for (int i = 0; i < paras.Length; i++)
+            {
+                Gfx.Wrap(paras[i], F.Small, tw, _tipLS, _tipLL);
+                lines[i] = new List<string>();
+                for (int k = 0; k < _tipLS.Count; k++) lines[i].Add(paras[i].Substring(_tipLS[k], _tipLL[k]));
+                h += lines[i].Count * lh + (i < paras.Length - 1 ? gap : 0);
+            }
+            h += pad;
+            float x = Gfx.Clamp(anchor.X - 20, CX - 10, CX + CW + 10 - w);
+            // below the icon, else above; if neither fits, the roomier side, kept inside the panel
+            float below = anchor.Bottom + 8, above = anchor.Y - 8 - h, y;
+            if (below + h <= PH - 8) y = below;
+            else if (above >= 8) y = above;
+            else y = PH - anchor.Bottom > anchor.Y ? Math.Max(8, PH - 8 - h) : 8;
+            float slide = (1 - v) * 6 * (y > anchor.Y ? -1 : 1);
+            var r = new RectangleF(x, y + slide, w, h);
+
+            float old = _alpha;
+            _alpha *= v;
+            Gfx.Shadow(g, r, 12, 18, (T.Dark ? 0.5f : 0.16f) * _alpha);
+            Gfx.Fill(g, r, 12, C(T.Dark ? T.Thumb : Color.White));
+            Gfx.Stroke(g, r, 12, C(T.Hairline), 1 / S);
+            float ty = r.Y + pad;
+            Gfx.Text(g, title, F.SmallSb, C(T.Text), new RectangleF(r.X + pad, ty, tw, 18), F.Left);
+            ty += 20;
+            for (int i = 0; i < paras.Length; i++)
+            {
+                foreach (var line in lines[i])
+                {
+                    Gfx.Text(g, line, F.Small, C(i == 0 || i == paras.Length - 1 ? T.Text2 : T.Text), new RectangleF(r.X + pad, ty, tw + 20, lh), F.Edit);
+                    ty += lh;
+                }
+                ty += gap;
+            }
+            _alpha = old;
+        }
+
+        void SettingsMain(Graphics g, ref float y)
+        {
+            NavRow(g, ref y, 1, (int)Math.Round(_cfg.Scale * 100) + "% · " + _cfg.PanelW + " × " + _cfg.PanelH);
+            NavRow(g, ref y, 2, _cfg.HideBar ? L("Hidden", "Скрыта") : _cfg.BarLen + " × " + _cfg.BarThick);
+            NavRow(g, ref y, 3, _cfg.HotkeyText());
 
             Row(g, ref y, L("Position", "Положение"), null, false, null, cy =>
                 Segmented(g, "pos", new[] { L("Top", "Сверху"), L("Bottom", "Снизу"), L("Left", "Слева"), L("Right", "Справа") }, _cfg.Edge, CX + CW, cy, 68, SetEdge), controlW: 290);
 
-            bool recOpen = _recording && _recWhat == 1, recShot = _recording && _recWhat == 0;
-            string openSub = !_openOk
-                ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
-                : recOpen
-                    ? L("Esc — cancel · Backspace — back to Alt + AltGr", "Esc — отмена · Backspace — вернуть Alt + AltGr")
-                    : L("Click to set your own shortcut", "Нажмите, чтобы задать своё сочетание");
-            Row(g, ref y, L("Open the bar", "Открыть шторку"), openSub, !_openOk, "row:openkey", cy => KeyChip(g, 1, CX + CW, cy), () => StartRecord(1), controlW: 190);
-
-            string ok = _cfg.OpenKeyText();
-            Row(g, ref y, L("Hide the bar", "Скрыть шторку"), L("No strip on the edge · open with " + ok + " or the tray icon", "Полоски у края не будет · открывать " + ok + " или значком в трее"), false, "row:hidebar",
-                cy => Toggle(g, "hidebar", CX + CW, cy), () => SetHideBar(!_cfg.HideBar), controlW: 60);
 
             var screens = System.Windows.Forms.Screen.AllScreens;
             if (screens.Length > 1)
@@ -971,29 +1071,6 @@ namespace Shade
             Row(g, ref y, L("Language", "Язык"), null, false, null, cy =>
                 Segmented(g, "lang", new[] { "English", "Русский" }, _cfg.Ru ? 1 : 0, CX + CW, cy, 78, SetLang));
 
-            string hkSub = !_hotkeyOk
-                ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
-                : recShot
-                    ? L("Esc — cancel · AltGr alone or Backspace — AltGr mode", "Esc — отмена · AltGr или Backspace — режим AltGr")
-                    : _cfg.HotVk == 0
-                        ? L("Hold — area · Double-tap — full screen", "Удерживать — область · Дважды — весь экран")
-                        : L("Press — area · Twice — full screen", "Нажать — область · Дважды — весь экран");
-            Row(g, ref y, L("Screenshot", "Скриншот"), hkSub, !_hotkeyOk, "row:hotkey", cy => KeyChip(g, 0, CX + CW, cy), () => StartRecord(0), controlW: 190);
-
-            Row(g, ref y, L("Show result after capture", "Показывать результат"), L("Preview card in the corner of the screen", "Карточка с превью в углу экрана"), false, "row:result",
-                cy => Toggle(g, "result", CX + CW, cy), () =>
-                {
-                    _cfg.ShowResult = !_cfg.ShowResult; _cfg.Save();
-                    _a.To("tgv:result", _cfg.ShowResult ? 1 : 0, 0.28f); Kick();
-                }, controlW: 60);
-
-            Row(g, ref y, L("Keep screenshots", "Хранить скриншоты"), L("At most the last 10", "Не больше последних 10"), false, null, cy =>
-                Segmented(g, "keep", new[] { L("Always", "Всегда"), L("1 day", "1 день"), L("7 days", "7 дней"), L("30 days", "30 дней") },
-                    IndexOfDays(_cfg.KeepDays), CX + CW, cy, 66, SetKeep), controlW: 280);
-
-            Row(g, ref y, L("Keep recordings", "Хранить видео"), L("In Videos\\Shade", "В папке Видео\\Shade"), false, null, cy =>
-                Segmented(g, "vkeep", new[] { L("Always", "Всегда"), L("1 day", "1 день"), L("7 days", "7 дней"), L("30 days", "30 дней") },
-                    IndexOfDays(_cfg.VideoKeepDays), CX + CW, cy, 66, SetVideoKeep), controlW: 280);
 
             Row(g, ref y, L("Auto-detect dates", "Автораспознавание"), null, false, null, cy =>
                 Segmented(g, "nrem", new[] { L("Auto", "Авто"), L("Ask", "Спрашивать"), L("Off", "Выкл.") }, _cfg.NoteRemind, CX + CW, cy, 86, SetNoteRemind),
@@ -1055,68 +1132,108 @@ namespace Shade
             Gfx.Text(g, "Shade " + Updater.Text(_upd.Current), F.Caption, C(T.Text3), new RectangleF(CX, y + 10, CW, 28), F.Right);
             y += 46;
 
-            EndScroll(g, PSettings, st, area, y + sc - area.Y);
-
-            // the tip floats above the list, outside its clip
-            float tv = H("info:nrem");
-            if (tv > 0.01f && _infoAnchor.HasValue) DrawInfoTip(g, _infoAnchor.Value, tv, L("Auto-detect dates", "Автораспознавание"), new[]
-            {
-                L("Shade looks for a date or time written in plain words in your notes — “tomorrow 3pm”, “Fri 6pm”, “Dec 25”, “in 2 hours”, “завтра в 15:00”. What it finds is highlighted in the note.",
-                  "Shade ищет в заметках дату и время, написанные простыми словами: «завтра в 15:00», «в пятницу вечером», «25 декабря», «через 2 часа», «Fri 6pm». Найденное подсвечивается в тексте заметки."),
-                L("Auto — a reminder is created right away.", "Авто — напоминание создаётся сразу."),
-                L("Ask — the note shows “Remind / No” and you decide.", "Спрашивать — у заметки появятся кнопки «Напомнить / Нет», решаете вы."),
-                L("Off — dates are not looked for.", "Выкл. — даты не ищутся."),
-                L("Reminders also appear in Timers, sound the chosen alert and stay linked to their note.",
-                  "Напоминания появляются и в Таймерах, звучат выбранным сигналом и остаются связаны со своей заметкой."),
-            });
         }
 
-        RectangleF? _infoAnchor;
-        readonly List<int> _tipLS = new List<int>(), _tipLL = new List<int>();
-
-        /// <summary>Popover with an explanation next to an (i) icon; fades and slides in with the hover spring.</summary>
-        void DrawInfoTip(Graphics g, RectangleF anchor, float v, string title, string[] paras)
+        void SettingsExpanded(Graphics g, ref float y)
         {
-            const float pad = 14, lh = 16, gap = 6;
-            float w = Math.Min(CW + 20, 500), tw = w - 2 * pad;
-            // measure
-            float h = pad + 20;
-            var lines = new List<string>[paras.Length];
-            for (int i = 0; i < paras.Length; i++)
-            {
-                Gfx.Wrap(paras[i], F.Small, tw, _tipLS, _tipLL);
-                lines[i] = new List<string>();
-                for (int k = 0; k < _tipLS.Count; k++) lines[i].Add(paras[i].Substring(_tipLS[k], _tipLL[k]));
-                h += lines[i].Count * lh + (i < paras.Length - 1 ? gap : 0);
-            }
-            h += pad;
-            float x = Gfx.Clamp(anchor.X - 20, CX - 10, CX + CW + 10 - w);
-            // below the icon, else above; if neither fits, the roomier side, kept inside the panel
-            float below = anchor.Bottom + 8, above = anchor.Y - 8 - h, y;
-            if (below + h <= PH - 8) y = below;
-            else if (above >= 8) y = above;
-            else y = PH - anchor.Bottom > anchor.Y ? Math.Max(8, PH - 8 - h) : 8;
-            float slide = (1 - v) * 6 * (y > anchor.Y ? -1 : 1);
-            var r = new RectangleF(x, y + slide, w, h);
+            Row(g, ref y, L("Scale", "Масштаб шторки"), null, false, null, cy => Slider(g, "scale", CX + CW, cy));
+            Row(g, ref y, L("Width", "Ширина шторки"), null, false, null, cy => Slider(g, "pw", CX + CW, cy));
+            Row(g, ref y, L("Height", "Высота шторки"), null, false, null, cy => Slider(g, "ph", CX + CW, cy));
 
-            float old = _alpha;
-            _alpha *= v;
-            Gfx.Shadow(g, r, 12, 18, (T.Dark ? 0.5f : 0.16f) * _alpha);
-            Gfx.Fill(g, r, 12, C(T.Dark ? T.Thumb : Color.White));
-            Gfx.Stroke(g, r, 12, C(T.Hairline), 1 / S);
-            float ty = r.Y + pad;
-            Gfx.Text(g, title, F.SmallSb, C(T.Text), new RectangleF(r.X + pad, ty, tw, 18), F.Left);
-            ty += 20;
-            for (int i = 0; i < paras.Length; i++)
-            {
-                foreach (var line in lines[i])
+            bool recOpen = _recording && _recWhat == 1;
+            string openSub = !_openOk
+                ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
+                : recOpen
+                    ? L("Esc — cancel · Backspace — back to Alt + AltGr", "Esc — отмена · Backspace — вернуть Alt + AltGr")
+                    : L("Click to set your own shortcut", "Нажмите, чтобы задать своё сочетание");
+            Row(g, ref y, L("Open the bar", "Открыть шторку"), openSub, !_openOk, "row:openkey", cy => KeyChip(g, 1, CX + CW, cy), () => StartRecord(1), controlW: 190);
+
+        }
+
+        void SettingsCollapsed(Graphics g, ref float y)
+        {
+            BarPreview(g, ref y);
+            string ok = _cfg.OpenKeyText();
+            Row(g, ref y, L("Hide the bar", "Скрыть шторку"), L("No strip on the edge · open with " + ok + " or the tray icon", "Полоски у края не будет · открывать " + ok + " или значком в трее"), false, "row:hidebar",
+                cy => Toggle(g, "hidebar", CX + CW, cy), () => SetHideBar(!_cfg.HideBar), controlW: 60);
+
+            // size rows stay adjustable while the bar is hidden, just quieter
+            float a0 = _alpha;
+            if (_cfg.HideBar) _alpha *= 0.45f;
+            Row(g, ref y, L("Bar length", "Длина полоски"), null, false, null, cy => Slider(g, "blen", CX + CW, cy));
+            Row(g, ref y, L("Bar thickness", "Толщина полоски"), null, false, null, cy => Slider(g, "bth", CX + CW, cy));
+            _alpha = a0;
+        }
+
+        void SettingsCapture(Graphics g, ref float y)
+        {
+            string hkSub = !_hotkeyOk
+                ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
+                : _recording && _recWhat == 0
+                    ? L("Esc — cancel · AltGr alone or Backspace — AltGr mode", "Esc — отмена · AltGr или Backspace — режим AltGr")
+                    : _cfg.HotVk == 0
+                        ? L("Hold — area · Double-tap — full screen", "Удерживать — область · Дважды — весь экран")
+                        : L("Press — area · Twice — full screen", "Нажать — область · Дважды — весь экран");
+            Row(g, ref y, L("Screenshot", "Скриншот"), hkSub, !_hotkeyOk, "row:hotkey", cy => KeyChip(g, 0, CX + CW, cy), () => StartRecord(0), controlW: 190);
+
+
+            Row(g, ref y, L("Show result after capture", "Показывать результат"), L("Preview card in the corner of the screen", "Карточка с превью в углу экрана"), false, "row:result",
+                cy => Toggle(g, "result", CX + CW, cy), () =>
                 {
-                    Gfx.Text(g, line, F.Small, C(i == 0 || i == paras.Length - 1 ? T.Text2 : T.Text), new RectangleF(r.X + pad, ty, tw + 20, lh), F.Edit);
-                    ty += lh;
-                }
-                ty += gap;
+                    _cfg.ShowResult = !_cfg.ShowResult; _cfg.Save();
+                    _a.To("tgv:result", _cfg.ShowResult ? 1 : 0, 0.28f); Kick();
+                }, controlW: 60);
+
+
+            Row(g, ref y, L("Keep screenshots", "Хранить скриншоты"), L("At most the last 10", "Не больше последних 10"), false, null, cy =>
+                Segmented(g, "keep", new[] { L("Always", "Всегда"), L("1 day", "1 день"), L("7 days", "7 дней"), L("30 days", "30 дней") },
+                    IndexOfDays(_cfg.KeepDays), CX + CW, cy, 66, SetKeep), controlW: 280);
+
+            Row(g, ref y, L("Keep recordings", "Хранить видео"), L("In Videos\\Shade", "В папке Видео\\Shade"), false, null, cy =>
+                Segmented(g, "vkeep", new[] { L("Always", "Всегда"), L("1 day", "1 день"), L("7 days", "7 дней"), L("30 days", "30 дней") },
+                    IndexOfDays(_cfg.VideoKeepDays), CX + CW, cy, 66, SetVideoKeep), controlW: 280);
+
+        }
+
+        /// <summary>Top-level row that opens a sub-page: label, current values, chevron.</summary>
+        void NavRow(Graphics g, ref float y, int sub, string value)
+        {
+            Row(g, ref y, SubTitle(sub), null, false, "sub:" + sub, cy =>
+            {
+                Gfx.Text(g, "\uE76C", F.IconXs, C(T.Text3), new RectangleF(CX + CW - 14, cy - 10, 14, 20), F.Center);
+                Gfx.Text(g, value, F.Small, C(T.Text2), new RectangleF(CX + CW - 22 - 220, cy - 10, 220, 20), F.Right);
+            }, () => OpenSub(sub), controlW: 220);
+        }
+
+        /// <summary>The collapsed bar at its real on-screen size (follows the sliders while dragging).</summary>
+        void BarPreview(Graphics g, ref float y)
+        {
+            float k = 1 / (float)_cfg.Scale;   // the bar ignores the panel scale; the panel's units include it
+            float len = (float)SliderValue("blen") * k, th = (float)SliderValue("bth") * k, inset = 4 * k;
+            bool vertical = _cfg.Edge >= 2;
+            float bh = vertical ? Math.Max(96, len + 40) : 84;
+            var box = new RectangleF(CX, y + 10, CW, bh);
+            Gfx.Fill(g, box, 12, C(T.Card));
+            Gfx.Stroke(g, box, 12, C(T.Hairline), 1 / S);
+            RectangleF bar;
+            switch (_cfg.Edge)
+            {
+                case 0: bar = new RectangleF(box.X + (box.Width - len) / 2, box.Y + inset, len, th); break;
+                case 1: bar = new RectangleF(box.X + (box.Width - len) / 2, box.Bottom - inset - th, len, th); break;
+                case 2: bar = new RectangleF(box.X + inset, box.Y + (box.Height - len) / 2, th, len); break;
+                default: bar = new RectangleF(box.Right - inset - th, box.Y + (box.Height - len) / 2, th, len); break;
             }
-            _alpha = old;
+            float a0 = _alpha;
+            if (_cfg.HideBar) _alpha *= 0.3f;
+            Gfx.Fill(g, bar, Math.Min(bar.Width, bar.Height) / 2, C(PillColor(0)));
+            _alpha = a0;
+            string cap = _cfg.HideBar ? L("Hidden — only the tray icon and the shortcut open Shade", "Скрыта — Shade открывается сочетанием клавиш или значком в трее")
+                : L("Actual size on the screen edge", "Так полоска выглядит у края экрана");
+            var capR = _cfg.Edge == 1 ? new RectangleF(box.X + 14, box.Y + 8, box.Width - 28, 18)
+                : _cfg.Edge == 0 ? new RectangleF(box.X + 14, box.Bottom - 26, box.Width - 28, 18)
+                : new RectangleF(box.X + 30, box.Bottom - 26, box.Width - 60, 18);
+            Gfx.Text(g, cap, F.Caption, C(T.Text3), capR, F.Center);
+            y += bh + 14;
         }
 
         static int IndexOfDays(int days) { int i = Array.IndexOf(KeepOptions, (double)days); return i < 0 ? 0 : i; }
@@ -1141,7 +1258,9 @@ namespace Shade
             {
                 // (i) right after the label; hovering it shows the explanation (drawn by the page)
                 float ly = sub == null ? y + h / 2 : y + 18;
-                var ir = new RectangleF(CX + Gfx.MeasureW(g, label, F.Body) + 6, ly - 10, 20, 20);
+                // the glyph (≈10.7 px wide, centred in a 20 px box) starts a space's width (4 px) after the last letter's ink,
+                // centred on the capitals
+                var ir = new RectangleF(CX + Gfx.InkRight(label, F.Body, S) + 4 - 4.65f, ly - 8, 20, 20);
                 float hv = H(infoId);
                 Gfx.Fill(g, ir, 10, C(T.Sel, hv * 1.2f));
                 Gfx.Text(g, "\uE946", F.IconXs, C(Gfx.Mix(T.Text3, T.Accent, hv)), ir, F.Center);

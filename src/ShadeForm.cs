@@ -124,7 +124,8 @@ namespace Shade
             _pw = Math.Min(_cfg.PanelW, (_wa.Width - 2 * m) / S);
             _ph = Math.Min(_cfg.PanelH, (_wa.Height - 2 * m) / S);
             float pw = PW * S, ph = PH * S;
-            float zl = 260 * _d, zt = 14 * _d;
+            // hover zone: always holds the bar at its largest (hint + pulse), never smaller than before
+            float zl = Math.Max(260, _cfg.BarLen * 1.8f + 20) * _d, zt = Math.Max(14, 6 + _cfg.BarThick * 1.6f) * _d;
             int e = _cfg.Edge;
 
             if (e < 2) _along = Gfx.Clamp(Gfx.Lerp(_wa.Left, _wa.Right, (float)_cfg.Pos), _wa.Left + zl / 2, _wa.Right - zl / 2);
@@ -151,9 +152,10 @@ namespace Shade
             _small = Gfx.Out(_zone);
         }
 
-        static RectangleF PillFor(int edge, Rectangle wa, float along, float d, float hint, float pulse)
+        /// <summary>The collapsed bar: BarLen × BarThick, a little longer and thicker as the pointer nears it (hint) or on a capture flash (pulse).</summary>
+        RectangleF PillFor(int edge, Rectangle wa, float along, float d, float hint, float pulse)
         {
-            float len = d * (72 + 36 * hint + 16 * pulse), th = d * (5 + 1.5f * hint + pulse), inset = d * 4;
+            float len = d * _cfg.BarLen * (1 + 0.5f * hint + 0.22f * pulse), th = d * _cfg.BarThick * (1 + 0.3f * hint + 0.2f * pulse), inset = d * 4;
             switch (edge)
             {
                 case 0: return new RectangleF(along - len / 2, wa.Top + inset, len, th);
@@ -282,7 +284,7 @@ namespace Shade
 
         void GoPage(int i)
         {
-            if (i == _page) return;
+            if (i == _page) { if (i == PSettings && _setSub != 0) OpenSub(0); return; }   // again → back to the top level
             if (_ek != EK.None) CommitEdit(false);
             if (_recording) CancelRecord(false);
             _page = i;

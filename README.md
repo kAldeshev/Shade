@@ -34,7 +34,7 @@ in `Videos\Shade` are kept.
 | N | Notes | type a line and press Enter to add a note; click — edit, **−** — delete, drag — reorder |
 | T | Timers | timers, reminders at a date and time, alert sound |
 | C | Colors | pick any pixel on screen; the HEX code goes to the clipboard |
-| G | Settings | scale, panel size, position, shortcuts, hide the bar, language, how long to keep screenshots and videos, date auto-detect, autostart, updates |
+| G | Settings | three sections — *Expanded bar* (scale, width, height, open shortcut), *Collapsed bar* (hide it, length, thickness), *Screenshots & recording* (shortcut, result card, how long to keep files) — plus position, language, date auto-detect, autostart, updates |
 
 Section letters follow the physical key, so they work in any keyboard layout.
 
@@ -42,7 +42,7 @@ Section letters follow the physical key, so they work in any keyboard layout.
 
 | Keys | Result |
 | --- | --- |
-| **Alt + AltGr** | open / close the panel with keyboard focus (Settings → *Open the bar* sets your own shortcut; Backspace while recording brings Alt + AltGr back) |
+| **Alt + AltGr** | open / close the panel with keyboard focus (Settings → Expanded bar → *Open the bar* sets your own shortcut; Backspace while recording brings Alt + AltGr back) |
 | Letters | switch section |
 | Arrows, 1–9/0, Enter | select and copy |
 | P / E / Delete | pin / edit / delete the selected screenshot |
@@ -58,7 +58,7 @@ Section letters follow the physical key, so they work in any keyboard layout.
 | Hold **Shift** while releasing the selection | open the editor (arrow, box, marker, pen, text, blur) |
 | Pin | the shot floats above all windows; wheel — zoom, double-click — copy, right-click — close |
 
-In Settings you can switch to a regular shortcut (for example Ctrl+Shift+4: press once for an area,
+In Settings → Screenshots & recording you can switch to a regular shortcut (for example Ctrl+Shift+4: press once for an area,
 twice for the full screen).
 
 ## Screen recording
@@ -69,7 +69,7 @@ and a Stop button. Neither the pill nor the frame appears in the video.
 
 Videos are saved to `Videos\Shade` as MP4 files: H.264 video, plus system sound and microphone as
 **separate AAC tracks**. Most players play only the first track; video editors show each track separately.
-Settings → *Keep recordings* deletes old videos automatically (always / 1 / 7 / 30 days).
+Settings → Screenshots & recording → *Keep recordings* deletes old videos automatically (always / 1 / 7 / 30 days).
 
 ## Notes and reminders
 
@@ -87,10 +87,13 @@ A date or time such as `tomorrow 9 call Anna` makes a reminder that also appears
 Notes and reminders are linked both ways. Use the arrow keys to move between the input field, the presets,
 the sounds and the list.
 
-## Hide the bar
+## The bar on the edge
 
-Settings → *Hide the bar* removes the strip from the screen edge. Everything keeps working:
-the open shortcut, AltGr screenshots, timers, and the tray icon (click it to open the panel).
+Settings → *Collapsed bar* sets the length (40–300 px) and thickness (3–12 px) of the strip, with a
+preview at its real size; the hover area grows with it. *Hide the bar* removes the strip from the screen edge.
+Everything keeps working: the open shortcut, AltGr screenshots, timers, and the tray icon (click it to open the panel).
+
+In Settings, Esc, Backspace or ← goes back from a section; clicking Settings again returns to the top.
 
 ## Updates
 
