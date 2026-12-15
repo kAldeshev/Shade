@@ -16,7 +16,7 @@
     <Prefer32Bit>true</Prefer32Bit>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <Product>Shade</Product>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <Company>Shade</Company>
     <Copyright>Shade</Copyright>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

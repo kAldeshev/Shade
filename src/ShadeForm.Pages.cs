@@ -1031,6 +1031,7 @@ namespace Shade
                 case Updater.St.Failed:
                     usub = _upd.Error == "net" ? L("No connection to GitHub", "Нет связи с GitHub")
                         : _upd.Error == "checksum" ? L("The download was damaged — try again", "Файл повреждён — попробуйте ещё раз")
+                        : _upd.Error == "signature" ? L("Not signed by Shade — not installed", "Подпись не подтверждена — не установлено")
                         : L("Couldn't check for updates", "Не удалось проверить обновления");
                     ucol = T.Red; ubtn = L("Retry", "Повторить"); break;
                 default:

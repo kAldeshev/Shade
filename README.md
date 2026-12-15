@@ -96,9 +96,15 @@ the open shortcut, AltGr screenshots, timers, and the tray icon (click it to ope
 
 Settings → *Updates* checks [Releases](https://github.com/kAldeshev/Shade/releases) for a newer version.
 With *Check automatically* on, Shade looks once a day in the background; a blue dot on Settings
-means an update is ready. **Update** downloads the installer, checks its SHA-256 against the
-checksum GitHub publishes for the release, installs it and starts Shade again. Nothing is installed
-if the checksum does not match. During a screen recording the update waits until the recording ends.
+means an update is ready. **Update** downloads the installer and its signature, checks both, installs
+the update and starts Shade again. While you are recording the screen, taking a screenshot or editing one,
+the update waits until you finish.
+
+Every installer is signed with Shade's release key (`Shade-Setup-<version>.exe.sig` on the release page).
+Shade checks that signature with the public key built into it (`src/UpdateKey.cs`): RSA-3072, PSS, SHA-256
+over the version and the installer's SHA-256. If the signature or the checksum is wrong, nothing is installed,
+even if the GitHub account itself were compromised. Copies not installed by the installer
+only open the release page.
 
 ## Data
 
@@ -117,6 +123,20 @@ build.cmd
 ```
 
 Output: `dist\Shade.exe` and `dist\Shade-Setup-<version>.exe`.
+
+### Release signing
+
+`build.cmd` signs the installer with `installer\signing.ps1` when the release key is present
+(`%USERPROFILE%\.shade-signing\private.key`, encrypted for the Windows account with DPAPI, never in the repository).
+Upload `Shade-Setup-<version>.exe` and its `.sig` together; installed copies refuse an update without a valid signature.
+
+| Command | Purpose |
+| --- | --- |
+| `signing.ps1 -New` | create the key pair once; writes the public key to `src\UpdateKey.cs` |
+| `signing.ps1 -Export <file>` | password-protected backup of the private key; keep it somewhere safe |
+| `signing.ps1 -Import <file>` | restore the key on another PC or after reinstalling Windows |
+
+If the private key is lost, installed copies can no longer update themselves and need a manual install.
 
 For testing next to a running copy, set `SHADE_DIR` to an empty folder. The test copy then uses its own data
 and runs as a separate instance. `SHADE_DEBUG=1` makes Shade's own windows visible to screen capture.

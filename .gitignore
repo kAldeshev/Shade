@@ -3,3 +3,6 @@ obj/
 dist/
 .vs/
 *.user
+# release signing key lives in %USERPROFILE%\.shade-signing, never here
+*.key
+*.shadekey

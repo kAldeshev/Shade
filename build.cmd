@@ -12,6 +12,8 @@ if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles(x86
 if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC=%ProgramFiles%\Inno Setup 6\ISCC.exe"
 if defined ISCC (
   "%ISCC%" /Q "%~dp0installer\Shade.iss" || exit /b 1
+  rem sign the new installer; Shade installs only updates signed with the release key
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\signing.ps1" -SignNewest "%~dp0dist" || echo Note: the installer is NOT signed - Shade will refuse it as an update.
 ) else (
   echo Inno Setup 6 not found - installer skipped.
 )

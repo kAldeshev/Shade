@@ -12,8 +12,10 @@ using Microsoft.Win32;
 namespace Shade
 {
     /// <summary>
-    /// Updates from GitHub Releases: reads the latest release, downloads its installer,
-    /// checks the file against the SHA-256 digest GitHub publishes for it, then runs it.
+    /// Updates from GitHub Releases: reads the latest release, downloads its installer and its
+    /// signature (.sig), checks the file against the SHA-256 digest GitHub publishes and the
+    /// signature against a public key built into Shade (UpdateKey), then runs it. Without the
+    /// release key's signature nothing is installed, even if the GitHub account is compromised.
     /// The installer closes Shade, installs over it and starts it again (also when it fails).
     /// Only the installed copy updates itself; any other copy just opens the release page.
     /// All events arrive on the UI thread (WebClient posts to the caller's context).
@@ -33,13 +35,14 @@ namespace Shade
         public Version Current { get; }
         public Version Latest { get; private set; }
         public int Percent { get; private set; }
-        /// <summary>Why the last step failed: "net", "checksum" or "other".</summary>
+        /// <summary>Why the last step failed: "net", "checksum", "signature" or "other".</summary>
         public string Error { get; private set; }
         /// <summary>This process is the copy the installer manages, so it can update itself.</summary>
         public bool CanInstall { get; }
         public event Action Changed;
 
-        string _url, _sha, _file;
+        string _url, _sha, _sigUrl, _file;
+        byte[] _sig;
         WebClient _wc;
         int _lastActivity;
         readonly System.Windows.Forms.Timer _dog = new System.Windows.Forms.Timer { Interval = 1000 };
@@ -121,22 +124,27 @@ namespace Shade
             Latest = new Version(latest.Major, latest.Minor, Math.Max(0, latest.Build));
             if (Latest <= Current) { Set(St.UpToDate); return; }
 
-            _url = _sha = null;
+            _url = _sha = _sigUrl = null;
+            string setupName = null;
+            var links = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (root.TryGetValue("assets", out var a) && a is IEnumerable assets)
                 foreach (var o in assets)
                 {
                     if (!(o is Dictionary<string, object> asset)) continue;
                     string name = asset.TryGetValue("name", out var n) ? n as string : null;
-                    if (name == null || !name.StartsWith("Shade-Setup-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
                     string url = asset.TryGetValue("browser_download_url", out var u) ? u as string : null;
+                    // only this repository's own release files
+                    if (name == null || url == null || !url.StartsWith(DownloadPrefix, StringComparison.Ordinal)) continue;
+                    links[name] = url;
+                    if (_url != null || !name.StartsWith("Shade-Setup-", StringComparison.OrdinalIgnoreCase) || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) continue;
+                    // and only an installer with a published checksum
                     string digest = asset.TryGetValue("digest", out var d) ? d as string : null;
-                    // only this repository's own release files, and only with a published checksum
-                    if (url == null || !url.StartsWith(DownloadPrefix, StringComparison.Ordinal)) continue;
                     if (digest == null || !digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) || digest.Length != 7 + 64) continue;
-                    _url = url; _sha = digest.Substring(7).ToLowerInvariant();
-                    break;
+                    _url = url; _sha = digest.Substring(7).ToLowerInvariant(); setupName = name;
                 }
             if (_url == null) throw new InvalidDataException("The release has no verified installer.");
+            links.TryGetValue(setupName + ".sig", out _sigUrl);
+            if (_sigUrl == null && CanInstall) { Error = "signature"; Set(St.Failed); return; }   // unsigned: never installed
             Set(St.Available);
         }
 
@@ -159,7 +167,25 @@ namespace Shade
             }
             catch (Exception ex) { Fail(ex); return; }
             Percent = 0;
+            _sig = null;
             Set(St.Downloading);
+            // the signature first (a few hundred bytes), then the installer
+            var sc = _wc = Client();
+            sc.DownloadStringCompleted += (s, e) =>
+            {
+                if (sc != _wc) return;
+                Done();
+                if (e.Cancelled || e.Error != null) { Discard(); Fail(e.Error); return; }
+                try { string t = e.Result.Trim(); _sig = t.Length <= 2048 ? Convert.FromBase64String(t) : null; } catch { _sig = null; }
+                if (_sig == null) { Discard(); Error = "signature"; Set(St.Failed); return; }
+                DownloadInstaller();
+            };
+            Watch();
+            sc.DownloadStringAsync(new Uri(_sigUrl));
+        }
+
+        void DownloadInstaller()
+        {
             var wc = _wc = Client();
             wc.DownloadProgressChanged += (s, e) =>
             {
@@ -172,7 +198,9 @@ namespace Shade
                 if (wc != _wc) return;
                 Done();
                 if (e.Cancelled || e.Error != null) { Discard(); Fail(e.Error); return; }
-                if (!HashMatches(_file, _sha)) { Discard(); Error = "checksum"; Set(St.Failed); return; }
+                string hash = Sha256Hex(_file);
+                if (hash == null || hash != _sha) { Discard(); Error = "checksum"; Set(St.Failed); return; }
+                if (!SignatureValid(Text(Latest), hash, _sig)) { Discard(); Error = "signature"; Set(St.Failed); return; }
                 Set(St.Ready);
             };
             Watch();
@@ -193,7 +221,7 @@ namespace Shade
             catch (Exception ex) { Fail(ex); return false; }
         }
 
-        static bool HashMatches(string file, string expected)
+        static string Sha256Hex(string file)
         {
             try
             {
@@ -202,10 +230,34 @@ namespace Shade
                 {
                     var sb = new StringBuilder(64);
                     foreach (byte b in sha.ComputeHash(fs)) sb.Append(b.ToString("x2"));
-                    return sb.ToString() == expected;
+                    return sb.ToString();
                 }
             }
-            catch { return false; }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// The release signature: RSA-PSS / SHA-256 over "Shade-Setup\n&lt;version&gt;\n&lt;sha256 hex&gt;"
+        /// (installer\signing.ps1). Binding the version stops an old signed installer from being
+        /// passed off as a newer release.
+        /// </summary>
+        public static bool SignatureValid(string version, string sha256hex, byte[] sig)
+        {
+            if (sig == null || sig.Length == 0 || string.IsNullOrEmpty(version) || string.IsNullOrEmpty(sha256hex)) return false;
+            byte[] msg = Encoding.UTF8.GetBytes("Shade-Setup\n" + version + "\n" + sha256hex);
+            foreach (string key in UpdateKey.Keys)
+            {
+                try
+                {
+                    using (var rsa = new RSACng())
+                    {
+                        rsa.FromXmlString(key);
+                        if (rsa.KeySize >= 3072 && rsa.VerifyData(msg, sig, HashAlgorithmName.SHA256, RSASignaturePadding.Pss)) return true;
+                    }
+                }
+                catch { }
+            }
+            return false;
         }
 
         // A stalled connection never completes on its own (async WebClient has no timeout).
