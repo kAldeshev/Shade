@@ -115,6 +115,12 @@ function Invoke-Sign([string]$path) {
 }
 
 function Export-Key([string]$path) {
+    # check the target before asking for the password: relative paths count from the current folder
+    $hint = "Pick an existing folder, for example `$HOME\Documents\shade-key.shadekey."
+    try { $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($path) } catch { throw "No such drive or folder: $path. $hint" }
+    $dir = Split-Path $path -Parent
+    if (-not (Test-Path -LiteralPath $dir -PathType Container)) { throw "Folder not found: $dir. $hint" }
+    if (Test-Path -LiteralPath $path) { throw "$path already exists; choose another name." }
     $xml = Read-KeyXml
     $p1 = Read-Password 'Password for the backup'
     $p2 = Read-Password 'Repeat the password'
