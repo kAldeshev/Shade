@@ -2,9 +2,8 @@
 ; Per-user install: no administrator rights needed.
 
 #define AppName "Shade"
-#define AppVersion "1.3.0"
+#define AppVersion "1.0.0"
 #define AppExe "Shade.exe"
-#define AppUrl "https://github.com/kAldeshev/Shade"
 #define Bin "..\bin\Release\net48"
 
 [Setup]
@@ -12,11 +11,10 @@ AppId={{3C975FF4-672A-4790-A694-19009E308C31}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
-AppPublisher=kAldeshev
-AppPublisherURL={#AppUrl}
-AppSupportURL={#AppUrl}/issues
-AppUpdatesURL={#AppUrl}/releases
+AppPublisher={#AppName}
+AppCopyright={#AppName}
 VersionInfoVersion={#AppVersion}
+VersionInfoCompany={#AppName}
 PrivilegesRequired=lowest
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
@@ -25,6 +23,8 @@ MinVersion=10.0.19041
 OutputDir=..\dist
 OutputBaseFilename=Shade-Setup-{#AppVersion}
 SetupIconFile=..\Shade.ico
+WizardImageFile=wizard-100.bmp,wizard-200.bmp
+WizardSmallImageFile=wizard-small-100.bmp,wizard-small-200.bmp
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 Compression=lzma2/max

@@ -1001,7 +1001,7 @@ namespace Shade
             Gfx.Fill(g, qr, 8, C(T.Sel, H("quit") + P("quit")));
             Gfx.Text(g, q, F.SmallSb, C(T.Red), qr, F.Center);
             AddHit("quit", qr, Quit);
-            Gfx.Text(g, "Shade 1.3", F.Caption, C(T.Text3), new RectangleF(CX, y + 10, CW, 28), F.Right);
+            Gfx.Text(g, "Shade 1.0", F.Caption, C(T.Text3), new RectangleF(CX, y + 10, CW, 28), F.Right);
             y += 46;
 
             EndScroll(g, PSettings, st, area, y + sc - area.Y);
