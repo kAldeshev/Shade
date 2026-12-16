@@ -23,6 +23,10 @@ namespace Shade
         long _downAt, _lastTap;
 
         public bool CaptureEnabled, AltAltGrEnabled = true;
+
+        // Test mode (SHADE_DEBUG=1) also accepts synthesized keys, so scripted demos can press AltGr.
+        // Our own masking key (0xE8) is always ignored.
+        static readonly bool AcceptInjected = Environment.GetEnvironmentVariable("SHADE_DEBUG") == "1";
         public event Action Hold, DoubleTap, AltAltGr;
 
         public KeyHook()
@@ -51,7 +55,7 @@ namespace Shade
             {
                 var k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(l, typeof(Native.KBDLLHOOKSTRUCT));
                 bool injected = (k.flags & 0x10) != 0, up = (k.flags & 0x80) != 0;
-                if (!injected)
+                if (!injected || (AcceptInjected && k.vkCode != 0xE8))
                 {
                     long now = _sw.ElapsedMilliseconds;
                     if (k.vkCode == VK_LMENU)
