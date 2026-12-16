@@ -3,8 +3,8 @@
 **English** · [Русский](README.ru.md)
 
 A thin bar on the edge of the screen. Hover it (or press **Alt + AltGr**) and it opens a
-small panel with screenshots, screen recording, frequently used text, notes with reminders,
-timers and a color picker.
+small panel with screenshots (and the text in them), screen recording, frequently used text,
+notes with reminders, timers and a color picker.
 
 - tiny: the exe is about 200 KB; it uses about 20–25 MB of RAM and no CPU while idle
 - needs nothing extra: .NET Framework 4.8 is built into Windows 10/11
@@ -28,7 +28,7 @@ in `Videos\Shade` are kept.
 
 | Key | Section | What it does |
 | --- | --- | --- |
-| S | Screenshots | last 10 shots, 3 per row (scroll with the wheel or arrows); click — copy; buttons — open / pin / edit |
+| S | Screenshots | last 10 shots, 3 per row (scroll with the wheel or arrows); click — copy; buttons — extract text / edit / pin / open |
 | R | Recording | records the screen or an area to MP4, with system sound and the microphone on separate audio tracks |
 | O | Often in use | rows you can add, edit and copy with one click |
 | N | Notes | type a line and press Enter to add a note; click — edit, **−** — delete, drag — reorder |
@@ -45,7 +45,7 @@ Section letters follow the physical key, so they work in any keyboard layout.
 | **Alt + AltGr** | open / close the panel with keyboard focus (Settings → Expanded bar → *Open the bar* sets your own shortcut; Backspace while recording brings Alt + AltGr back) |
 | Letters | switch section |
 | Arrows, 1–9/0, Enter | select and copy |
-| P / E / Delete | pin / edit / delete the selected screenshot |
+| P / E / X / Delete | pin / edit / extract text / delete the selected screenshot |
 | A | add a row (Often in use) |
 | Esc | finish editing, then close |
 
@@ -60,6 +60,18 @@ Section letters follow the physical key, so they work in any keyboard layout.
 
 In Settings → Screenshots & recording you can switch to a regular shortcut (for example Ctrl+Shift+4: press once for an area,
 twice for the full screen).
+
+### Extract text
+
+Click **Extract text** on the card that appears after a screenshot, or in Screenshots select a
+shot with the arrows and press **X** (or hover it and click the same button). The text goes to
+the clipboard and a card shows how it starts.
+
+The text is read by the recognizer built into Windows: on your computer, without the internet.
+Russian and English are read together, so an English word inside a Russian sentence stays in
+Latin letters, and codes such as `KX-7340` come out right. Windows reads only the languages
+installed in **Settings → Time & language → Language & region**; if none is there, Shade
+offers to open that page.
 
 ## Screen recording
 

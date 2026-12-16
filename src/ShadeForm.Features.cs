@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Shade
@@ -53,15 +54,18 @@ namespace Shade
             var b = scr.Bounds;
             ScreenGrab grab;
             try { grab = new ScreenGrab(b); } catch { return; }
-            string hint = _cfg.HotVk == 0
-                ? L("Drag to select  ·  hold Shift on release to edit  ·  Esc to cancel", "Выделите область  ·  Shift при отпускании — редактор  ·  Esc — отмена")
-                : L("Drag to select  ·  press again for full screen  ·  Esc to cancel", "Выделите область  ·  ещё раз — весь экран  ·  Esc — отмена");
-            var ov = new CaptureOverlay(grab, b, Native.ScaleOf(b), hint);
+            string hint = _cfg.HotVk != 0
+                ? L("Drag to select  ·  press again for full screen  ·  Esc to cancel", "Выделите область  ·  ещё раз — весь экран  ·  Esc — отмена")
+                : TextOnRelease
+                ? L("Drag to select  ·  on release: Shift — edit, Ctrl — copy text  ·  Esc to cancel", "Выделите область  ·  при отпускании: Shift — редактор, Ctrl — текст  ·  Esc — отмена")
+                : L("Drag to select  ·  hold Shift on release to edit  ·  Esc to cancel", "Выделите область  ·  Shift при отпускании — редактор  ·  Esc — отмена");
+            var ov = new CaptureOverlay(grab, b, Native.ScaleOf(b), hint) { TextOnCtrl = TextOnRelease };
             _overlay = ov;
             _overlayAt = Now;
-            ov.Captured += (bmp, annotate) =>
+            ov.Captured += (bmp, act) =>
             {
-                if (annotate) OpenAnnotator(bmp);
+                if (act == CaptureAction.Edit) OpenAnnotator(bmp);
+                else if (act == CaptureAction.Text) OnCapturedText(bmp, scr.WorkingArea, b);
                 else OnCaptured(bmp, scr.WorkingArea, b);
             };
             ov.FormClosed += (s, e) => { if (_overlay == ov) _overlay = null; TrimSoon(); };
@@ -90,11 +94,14 @@ namespace Shade
             {
                 Bitmap thumb = null;
                 try { thumb = Gfx.CoverCrop(bmp, 224, 144); } catch { }
-                var card = new CardToast(wa, Native.ScaleOf(mon),
+                float s = Native.ScaleOf(mon);
+                var card = new CardToast(wa, s,
                     L("Screenshot copied", "Снимок скопирован"), bmp.Width + " × " + bmp.Height, L("Click to open", "Нажмите, чтобы открыть"),
                     thumb, null,
                     new[]
                     {
+                        // same names and order as the buttons on a tile in Screenshots
+                        new CardToast.Btn(L("Extract text", "Извлечь текст"), () => ExtractText(path, wa, s)),
                         new CardToast.Btn(L("Edit", "Править"), () => { if (path != null) AnnotateFile(path); }),
                         new CardToast.Btn(L("Pin", "Закрепить"), () => { if (path != null) PinFile(path); }),
                     },
@@ -109,6 +116,98 @@ namespace Shade
                 Render();
                 TrimSoon();
             });
+        }
+
+        // ───────────────────────────── text from screenshots ─────────────────────────────
+
+        /// <summary>
+        /// Ctrl on release → copy the text of the area instead of the picture. Built and tested, but off
+        /// for now: text is read from saved screenshots instead ("Extract text" on the card, a tile or X).
+        /// </summary>
+        static readonly bool TextOnRelease = false;
+
+        /// <summary>The screenshot whose text is being read; its tile says so.</summary>
+        string _reading;
+
+        /// <summary>X on a screenshot in Screenshots, or its "Extract text" button.</summary>
+        void ExtractShotText(int i)
+        {
+            if (i >= 0 && i < _store.Items.Count) ExtractText(_store.Items[i].Path, _wa, _d);
+        }
+
+        /// <summary>
+        /// "Extract text" of a saved screenshot (a tile, X, or the card after a capture): the text goes
+        /// to the clipboard, a card shows how it starts.
+        /// </summary>
+        async void ExtractText(string path, Rectangle wa, float s)
+        {
+            if (path == null || _reading != null) return;
+            Bitmap bmp;
+            try
+            {
+                var bytes = File.ReadAllBytes(path);
+                using (var ms = new MemoryStream(bytes))
+                using (var img = Image.FromStream(ms))
+                    bmp = new Bitmap(img);
+            }
+            catch
+            {
+                int i = _store.Items.FindIndex(x => x.Path == path);
+                if (i >= 0) { _store.Remove(i); Kick(); }
+                return;
+            }
+
+            _reading = path; Kick();
+            try { await ReadText(bmp, wa, s, true); }
+            catch { }
+            finally { _reading = null; Kick(); }
+        }
+
+        /// <summary>Ctrl on release (when <see cref="TextOnRelease"/>): the text of the area goes to the clipboard; the picture is not kept.</summary>
+        void OnCapturedText(Bitmap bmp, Rectangle wa, Rectangle mon) => _ = ReadText(bmp, wa, Native.ScaleOf(mon), _cfg.ShowResult);
+
+        /// <summary>Reads the text of <paramref name="bmp"/> (and disposes it), copies it and shows how it went.</summary>
+        async Task ReadText(Bitmap bmp, Rectangle wa, float s, bool card)
+        {
+            Bitmap thumb = null;
+            try { thumb = Gfx.CoverCrop(bmp, 224, 144); } catch { }
+            Ocr.Result r;
+            try { r = await Ocr.ReadAsync(bmp); }
+            finally { bmp.Dispose(); }
+
+            switch (r.Status)
+            {
+                case Ocr.Status.Ok:
+                    if (!Clip.Text(r.Text))
+                    {
+                        new CardToast(wa, s, L("Couldn't copy the text", "Не удалось скопировать текст"),
+                            L("The clipboard is busy, try again", "Буфер обмена занят, повторите"), null, thumb).Show();
+                        break;
+                    }
+                    if (card)
+                    {
+                        // the start of the text, on one line; the card cuts it with an ellipsis
+                        string preview = Regex.Replace(r.Text, @"\s+", " ");
+                        if (preview.Length > 200) preview = preview.Substring(0, 200);
+                        new CardToast(wa, s, L("Text copied", "Текст скопирован"), preview, null, thumb).Show();
+                    }
+                    else { thumb?.Dispose(); Pulse(); }
+                    break;
+                case Ocr.Status.Empty:
+                    new CardToast(wa, s, L("No text found", "Текст не найден"),
+                        L("Capture small text zoomed in", "Мелкий текст снимайте крупнее"), null, thumb).Show();
+                    break;
+                case Ocr.Status.NoLanguage:
+                    thumb?.Dispose();
+                    new CardToast(wa, s, L("Text recognition is unavailable", "Распознавание недоступно"),
+                        L("Add a language in Windows Settings", "Добавьте язык в Параметрах Windows"), null, null, null,
+                        new[] { new CardToast.Btn(L("Open Settings", "Открыть параметры"), () => OpenPath("ms-settings:regionlanguage")) }).Show();
+                    break;
+                default:
+                    new CardToast(wa, s, L("Couldn't read the text", "Не удалось распознать текст"),
+                        L("Try again", "Попробуйте ещё раз"), null, thumb).Show();
+                    break;
+            }
         }
 
         void CopyShot(int i)

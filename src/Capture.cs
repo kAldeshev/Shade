@@ -58,6 +58,9 @@ namespace Shade
         }
     }
 
+    /// <summary>What to do with a captured area: chosen by the key held when the selection is released.</summary>
+    enum CaptureAction { Copy, Edit, Text }
+
     /// <summary>
     /// Full-screen area picker over a frozen frame. It appears instantly but
     /// looks identical to the screen for the first ~200 ms, so a quick second
@@ -78,7 +81,7 @@ namespace Shade
         bool _down, _done;
         float _dim;
 
-        public event Action<Bitmap, bool> Captured;  // bool: Shift held → open the editor
+        public event Action<Bitmap, CaptureAction> Captured;
         public bool Busy => _down || _sel.Width > 0;
 
         public CaptureOverlay(ScreenGrab g, Rectangle bounds, float k, string hint)
@@ -244,25 +247,41 @@ namespace Shade
         {
             if (e.Button != MouseButtons.Left || !_down) return;
             _down = false;
-            if (_sel.Width >= 4 && _sel.Height >= 4) Finish(_sel);
+            if (_sel.Width >= 4 && _sel.Height >= 4) Finish(_sel, ActionFromKeys());
             else { _sel = Rectangle.Empty; Invalidate(); }
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Escape) Cancel();
-            else if (e.KeyCode == Keys.Enter) CaptureFull();
+            else if (e.KeyCode == Keys.Enter) Finish(Full, ActionFromKeys());
         }
 
-        public void CaptureFull() => Finish(new Rectangle(0, 0, _g.W, _g.H));
+        /// <summary>Ctrl on release copies the text of the area (see ShadeForm.TextOnRelease).</summary>
+        public bool TextOnCtrl;
+
+        /// <summary>
+        /// Shift → the editor, Ctrl → copy the text. AltGr reaches us as Ctrl + Alt, so holding it is
+        /// not Ctrl.
+        /// </summary>
+        CaptureAction ActionFromKeys()
+        {
+            var m = ModifierKeys;
+            if (TextOnCtrl && (m & (Keys.Control | Keys.Alt)) == Keys.Control) return CaptureAction.Text;
+            return (m & Keys.Shift) != 0 ? CaptureAction.Edit : CaptureAction.Copy;
+        }
+
+        Rectangle Full => new Rectangle(0, 0, _g.W, _g.H);
+
+        /// <summary>The whole screen, from the hotkey pressed again: its own modifier keys mean nothing here.</summary>
+        public void CaptureFull() => Finish(Full, CaptureAction.Copy);
 
         /// <summary>Recording mode: report the chosen rectangle (monitor-relative) instead of cropping.</summary>
         public bool RegionOnly;
         public event Action<Rectangle> RegionPicked;
 
-        void Finish(Rectangle r)
+        void Finish(Rectangle r, CaptureAction act)
         {
-            bool annotate = (ModifierKeys & Keys.Shift) != 0;
             if (_done) return;
             _done = true;
             if (RegionOnly)
@@ -275,7 +294,7 @@ namespace Shade
             Bitmap bmp = null;
             try { bmp = _g.Crop(r); } catch { }
             Hide();
-            if (bmp != null) Captured?.Invoke(bmp, annotate);
+            if (bmp != null) Captured?.Invoke(bmp, act);
             Close();
         }
 

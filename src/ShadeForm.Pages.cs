@@ -230,13 +230,23 @@ namespace Shade
 
         // ───────── Screenshots ─────────
 
-        string CaptureHint() => _cfg.HotVk == 0
-            ? L("Hold AltGr — area  ·  Double-tap — full screen  ·  Shift on release — edit", "Удерживайте AltGr — область  ·  Дважды — экран  ·  Shift — редактор")
-            : L(_cfg.HotkeyText() + " — area  ·  Twice — full screen  ·  Shift on release — edit", _cfg.HotkeyText() + " — область  ·  Дважды — экран  ·  Shift — редактор");
+        /// <summary>How to capture. With Ctrl for text the footer needs the short form: it has about 360 px beside the folder link.</summary>
+        string CaptureHint(bool brief = false)
+        {
+            string key = _cfg.HotVk == 0 ? "AltGr" : _cfg.HotkeyText();
+            if (!TextOnRelease)
+                return _cfg.HotVk == 0
+                    ? L("Hold AltGr — area  ·  Double-tap — full screen  ·  Shift on release — edit", "Удерживайте AltGr — область  ·  Дважды — экран  ·  Shift — редактор")
+                    : L(key + " — area  ·  Twice — full screen  ·  Shift on release — edit", key + " — область  ·  Дважды — экран  ·  Shift — редактор");
+            if (brief) return L(key + " — area  ·  ×2 — full screen  ·  Shift — edit  ·  Ctrl — text", key + " — область  ·  ×2 — экран  ·  Shift — правка  ·  Ctrl — текст");
+            return _cfg.HotVk == 0
+                ? L("Hold AltGr — area  ·  Double-tap — full screen  ·  Shift on release — edit  ·  Ctrl — text", "Удерживайте AltGr — область  ·  Дважды — экран  ·  Shift — редактор  ·  Ctrl — текст")
+                : L(key + " — area  ·  Twice — full screen  ·  Shift on release — edit  ·  Ctrl — text", key + " — область  ·  Дважды — экран  ·  Shift — редактор  ·  Ctrl — текст");
+        }
 
         void DrawShots(Graphics g)
         {
-            Header(g, L("Screenshots", "Скриншоты"), L("Click to copy  ·  keys: 1–0 copy, P pin, E edit", "Нажмите, чтобы скопировать  ·  1–0 копировать, P закрепить, E править"));
+            Header(g, L("Screenshots", "Скриншоты"), L("Click to copy  ·  keys: 1–0 copy, P pin, E edit, X extract text", "Клик или 1–0 — копировать  ·  P закрепить, E править, X извлечь текст"));
             var items = _store.Items;
             const float gap = 10;
             var area = new RectangleF(CX - 12, 72, CW + 24, PH - 50 - 72);
@@ -257,8 +267,8 @@ namespace Shade
             {
                 int col = i % 3, row = i / 3, idx = i;
                 var r = new RectangleF(CX + col * (cw + gap), top + row * (ch + gap), cw, ch);
-                string id = "shot:" + i, oid = "open:" + i, pid = "pin:" + i, eid = "ed:" + i;
-                float hv = Math.Max(Math.Max(H(id), H(oid)), Math.Max(H(pid), H(eid)));
+                string id = "shot:" + i, oid = "open:" + i, pid = "pin:" + i, eid = "ed:" + i, tid = "txt:" + i;
+                float hv = Math.Max(Math.Max(Math.Max(H(id), H(oid)), Math.Max(H(pid), H(eid))), H(tid));
                 if (KSel(PShots, i)) hv = Math.Max(hv, 0.6f);
                 float pr = P(id), cp = _a["cp:" + id];
                 var rr = Gfx.ScaleAbout(r, 1 + 0.03f * hv - 0.04f * pr);
@@ -267,9 +277,12 @@ namespace Shade
                 Gfx.Stroke(g, rr, 8, C(T.Hairline), 1 / S);
                 if (KSel(PShots, i)) Ring(g, rr, 8);
 
-                float ov = Math.Max(hv, cp);
+                bool reading = _reading != null && shot.Path == _reading;
+                float ov = reading ? 1 : Math.Max(hv, cp);
                 if (ov > 0.01f) Gfx.Fill(g, rr, 8, C(Color.FromArgb(90, 0, 0, 0), ov));
-                if (cp > 0.01f)
+                if (reading)
+                    Gfx.Text(g, L("Extracting text…", "Извлекаю текст…"), F.Caption, C(Color.White), new RectangleF(rr.X, rr.Y + rr.Height / 2 - 8, rr.Width, 16), F.Center);
+                else if (cp > 0.01f)
                 {
                     Gfx.Text(g, "", F.Icon, C(Color.White, cp), new RectangleF(rr.X, rr.Y + rr.Height / 2 - 20, rr.Width, 20), F.Center);
                     Gfx.Text(g, L("Copied", "Скопировано"), F.Caption, C(Color.White, cp), new RectangleF(rr.X, rr.Y + rr.Height / 2 + 2, rr.Width, 16), F.Center);
@@ -283,13 +296,24 @@ namespace Shade
                 var ob = new RectangleF(rr.Right - 25, rr.Y + 4, 21, 21);
                 var pb = new RectangleF(ob.X - 24, ob.Y, 21, 21);
                 var eb = new RectangleF(pb.X - 24, ob.Y, 21, 21);
+                var tb = new RectangleF(eb.X - 24, ob.Y, 21, 21);
                 if (hv > 0.01f)
                 {
+                    MiniButton(g, tb, "", hv, H(tid)); // extract text
                     MiniButton(g, eb, "", hv, H(eid));
                     MiniButton(g, pb, "", hv, H(pid));
                     MiniButton(g, ob, "", hv, H(oid));
                 }
                 AddHit(id, r, () => CopyShot(idx));
+                if (hv > 0.01f)
+                {
+                    // the name of the hovered button: the same words as on the card after a capture
+                    MiniLabel(g, rr, tb, L("Extract text", "Извлечь текст"), H(tid));
+                    MiniLabel(g, rr, eb, L("Edit", "Править"), H(eid));
+                    MiniLabel(g, rr, pb, L("Pin", "Закрепить"), H(pid));
+                    MiniLabel(g, rr, ob, L("Open", "Открыть"), H(oid));
+                }
+                AddHit(tid, tb, () => ExtractShotText(idx));
                 AddHit(eid, eb, () => AnnotateShot(idx));
                 AddHit(pid, pb, () => PinShot(idx));
                 AddHit(oid, ob, () => OpenShot(idx));
@@ -298,7 +322,7 @@ namespace Shade
             EndScroll(g, PShots, st, area, rows == 0 ? 0 : 12 + rows * ch + (rows - 1) * gap);
 
             if (items.Count > 0)
-                Gfx.Text(g, CaptureHint(), F.Caption, C(T.Text3), new RectangleF(CX, PH - 40, CW - 120, 22), F.Left);
+                Gfx.Text(g, CaptureHint(true), F.Caption, C(T.Text3), new RectangleF(CX, PH - 40, CW - 120, 22), F.Left);
             FooterLink(g, L("Open folder", "Открыть папку"), "folder", OpenFolder);
         }
 
@@ -326,6 +350,17 @@ namespace Shade
         {
             Gfx.Fill(g, r, r.Height / 2, C(Color.FromArgb(130, 0, 0, 0), vis * (1 + hov * 0.7f)));
             Gfx.Text(g, glyph, F.IconXs, C(Color.White, vis), r, F.Center);
+        }
+
+        /// <summary>A mini-button's name in a small pill under it, kept inside the tile; fades with the hover.</summary>
+        void MiniLabel(Graphics g, RectangleF tile, RectangleF btn, string text, float v)
+        {
+            if (v < 0.01f) return;
+            float w = Gfx.MeasureW(g, text, F.Caption) + 14, h = 18;
+            float x = Gfx.Clamp(btn.X + btn.Width / 2 - w / 2, tile.X + 4, tile.Right - 4 - w);
+            var r = new RectangleF(x, btn.Bottom + 4, w, h);
+            Gfx.Fill(g, r, h / 2, C(Color.FromArgb(190, 0, 0, 0), v));
+            Gfx.Text(g, text, F.Caption, C(Color.White, v), r, F.Center);
         }
 
         // ───────── Recording ─────────

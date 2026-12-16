@@ -429,6 +429,7 @@ namespace Shade
                     if (vk == 0x0D || (ctrl && vk == 'C')) { CopyShot(sel); return true; }
                     if (vk == 'P') { PinShot(sel); return true; }
                     if (vk == 'E') { AnnotateShot(sel); return true; }
+                    if (vk == 'X') { ExtractShotText(sel); return true; }
                     if (vk == 0x2E) { _store.Remove(sel); _ksel[PShots] = Math.Min(sel, _store.Items.Count - 1); Kick(); return true; }
                     break;
                 }
