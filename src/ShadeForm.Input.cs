@@ -22,6 +22,8 @@ namespace Shade
         // keyboard
         bool _kbd, _kbdOpen, _swallowChar;
         readonly int[] _ksel = new int[NPages];
+        /// <summary>Keyboard is on the section list: ↑↓ choose a section, → or Enter open it; ← inside a section comes back.</summary>
+        bool _side;
 
         // scrolling
         readonly float[] _scrollT = new float[NPages], _contentH = new float[NPages], _viewH = new float[NPages];
@@ -140,7 +142,7 @@ namespace Shade
             _a.To("prs:" + id, 0, 0.25f);
             var h = HitAt(ScreenPt(e));
             _clickLocal = ToLocal(Cursor.Position);
-            if (h != null && h.Id == id && e.Button == MouseButtons.Left) h.Click?.Invoke();
+            if (h != null && h.Id == id && e.Button == MouseButtons.Left) { _side = false; h.Click?.Invoke(); }
             Kick();
         }
 
@@ -412,8 +414,22 @@ namespace Shade
             if (!ctrl && !alt && vk >= 'A' && vk <= 'Z')
             {
                 int pi = Array.IndexOf(PageKeys, (char)vk);
-                if (pi >= 0) { GoPage(pi); return true; }
+                if (pi >= 0) { _side = false; GoPage(pi); return true; }
             }
+            if (_side && !ctrl && !alt)
+            {
+                if (vk == 0x26 || vk == 0x28)
+                {
+                    int to = Math.Max(0, Math.Min(NPages - 1, _page + (vk == 0x26 ? -1 : 1)));
+                    if (to != _page) GoPage(to);
+                    Kick();
+                    return true;
+                }
+                if (vk == 0x27 || vk == 0x0D) { EnterPage(); return true; }
+                if (vk == 0x25) return true;
+                _side = false;   // any other key acts inside the section
+            }
+            if (vk == 0x25 && !ctrl && !alt && LeftLeavesPage()) { _side = true; Kick(); return true; }
             int digit = vk >= 0x30 && vk <= 0x39 ? vk - 0x30 : vk >= 0x60 && vk <= 0x69 ? vk - 0x60 : -1;
             int di = digit < 0 ? -1 : digit == 0 ? 9 : digit - 1;
             int sel = _ksel[_page];
@@ -508,6 +524,37 @@ namespace Shade
             }
             Kick();
             return false;
+        }
+
+        /// <summary>→ or Enter on the section list: the keyboard moves into the section, onto its first item.</summary>
+        void EnterPage()
+        {
+            _side = false;
+            int s = _ksel[_page];
+            switch (_page)
+            {
+                case PShots: if (s < 0 && _store.Items.Count > 0) _ksel[PShots] = 0; GridVisible(PShots, 3); break;
+                case PRec: if (s < 0 && _videos.Items.Count > 0) _ksel[PRec] = 0; GridVisible(PRec, 3); break;
+                case POften: if (s < 0 && _cfg.Items.Count > 0) _ksel[POften] = 0; break;
+                case PNote: if (s == -1) _ksel[PNote] = -2; break;
+                case PTimers: if (s < 0) _ksel[PTimers] = TIn; break;
+                case PColors: if (s < 0 && _cfg.Colors.Count > 0) _ksel[PColors] = 0; GridVisible(PColors, 4); break;
+            }
+            Kick();
+        }
+
+        /// <summary>← goes back to the section list unless it still moves inside the section (a grid row, a row of buttons).</summary>
+        bool LeftLeavesPage()
+        {
+            int s = _ksel[_page];
+            switch (_page)
+            {
+                case PShots: case PRec: return s < 0 || s % 3 == 0;
+                case PColors: return s < 0 || s % 4 == 0;
+                case PTimers: return s < 0 || s == TIn || s == TPre || s == TSnd || s >= TList;
+                case PSettings: return _setSub == 0;   // in a sub-page ← goes up a level first
+                default: return true;
+            }
         }
 
         /// <summary>Scrolls a grid page so the selected cell's row is in view.</summary>

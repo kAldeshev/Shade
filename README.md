@@ -43,6 +43,7 @@ Section letters follow the physical key, so they work in any keyboard layout.
 | Keys | Result |
 | --- | --- |
 | **Alt + AltGr** | open / close the panel with keyboard focus (Settings → Expanded bar → *Open the bar* sets your own shortcut; Backspace while recording brings Alt + AltGr back) |
+| ↑ ↓, then → or Enter | choose a section in the list and open it; ← goes back to the list (the panel opened with the keyboard starts on the list) |
 | Letters | switch section |
 | Arrows, 1–9/0, Enter | select and copy |
 | P / E / X / Delete | pin / edit / extract text / delete the selected screenshot |

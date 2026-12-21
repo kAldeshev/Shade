@@ -256,6 +256,7 @@ namespace Shade
             _poll.Stop();
             if (_kbdOpen) _kbdOpen = false;
             _kbd = false;
+            _side = false;
             GiveBackFocus(restoreFocus);
             Kick();
         }
@@ -277,6 +278,7 @@ namespace Shade
             if (_state != St.Expanded) Expand();
             _kbdOpen = true;
             _kbd = true;
+            _side = true;   // start on the section list
             _pinnedUntil = long.MaxValue; // stays until Esc / click elsewhere / mouse enters then leaves
             TakeFocus();
             Kick();

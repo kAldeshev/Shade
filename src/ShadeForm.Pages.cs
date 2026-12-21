@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Text;
 
 namespace Shade
 {
@@ -25,7 +26,7 @@ namespace Shade
             _hits.Add(new Hit { Id = id, R = r, Click = click });
         }
 
-        bool KSel(int page, int i) => _kbd && _ksel[page] == i;
+        bool KSel(int page, int i) => _kbd && !_side && _ksel[page] == i;
 
         void Ring(Graphics g, RectangleF r, float rad)
         {
@@ -146,6 +147,7 @@ namespace Shade
 
             float sy = _a.Get("sel", SideY(_page));
             Gfx.Fill(g, new RectangleF(10, sy, SB - 20, 36), 9, C(T.Sel, 1.4f));
+            if (_kbd && _side) Ring(g, new RectangleF(10, sy, SB - 20, 36), 9);
 
             for (int i = 0; i < NPages; i++)
             {
@@ -568,11 +570,18 @@ namespace Shade
             AddHit(eid, eb, () => BeginFieldEdit(i, EK.Value));
         }
 
+        /// <summary>
+        /// Text that has a caret is drawn without grid fitting: grid-fitted glyphs drift from the measured
+        /// widths by up to a letter at the end of a line, so the caret looked one letter off.
+        /// </summary>
+        const TextRenderingHint EditHint = TextRenderingHint.AntiAlias;
+
         void DrawEditor(Graphics g, TextEditor ed, RectangleF vr, Font font, string placeholder, bool active, Color color)
         {
             float caretX = Gfx.MeasureW(ed.Text.Substring(0, ed.Caret), font);
             float off = active ? Math.Max(0, caretX - (vr.Width - 4)) : 0;
             var st = g.Save();
+            g.TextRenderingHint = EditHint;
             g.SetClip(RectangleF.Inflate(vr, 2, 3), CombineMode.Intersect);
             if (active && ed.SelAll && ed.Text.Length > 0)
                 Gfx.Fill(g, new RectangleF(vr.X - off - 1, vr.Y + 2, Gfx.MeasureW(ed.Text, font) + 2, vr.Height - 4), 3, C(T.Accent, 0.3f));
@@ -785,6 +794,8 @@ namespace Shade
         void DrawRichLine(Graphics g, string text, int ls, int ll, float x, float y, int s1, int l1, int s2, int l2)
         {
             int end = ls + ll;
+            var hint = g.TextRenderingHint;
+            g.TextRenderingHint = EditHint;
             var cuts = new List<int> { ls, end };
             foreach (int c in new[] { s1, s1 + l1, s2, s2 + l2 }) if (c > ls && c < end) cuts.Add(c);
             cuts.Sort();
@@ -799,6 +810,7 @@ namespace Shade
                 Gfx.Text(g, seg, F.Body, C(hi ? T.Accent : T.Text), new RectangleF(x, y, w + 40, NLH), F.Edit);
                 x += w;
             }
+            g.TextRenderingHint = hint;
         }
 
         // ───────── Timers ─────────
