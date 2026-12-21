@@ -2,7 +2,7 @@
 ; Per-user install: no administrator rights needed.
 
 #define AppName "Shade"
-#define AppVersion "1.0.5"
+#define AppVersion "1.0.6"
 #define AppExe "Shade.exe"
 #define Bin "..\bin\Release\net48"
 

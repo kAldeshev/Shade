@@ -28,25 +28,28 @@ in `Videos\Shade` are kept.
 
 | Key | Section | What it does |
 | --- | --- | --- |
-| S | Screenshots | last 10 shots, 3 per row (scroll with the wheel or arrows); click — copy; buttons — extract text / edit / pin / open |
+| F | Screenshots | last 10 shots, 3 per row (scroll with the wheel or arrows); click — copy; buttons — extract text / edit / pin / open |
 | R | Recording | records the screen or an area to MP4, with system sound and the microphone on separate audio tracks |
-| O | Often in use | rows you can add, edit and copy with one click |
-| N | Notes | type a line and press Enter to add a note; click — edit, **−** — delete, drag — reorder |
-| T | Timers | timers, reminders at a date and time, alert sound |
+| Q | Often in use | rows you can add, edit and copy with one click |
+| W | Notes | type a line and press Enter to add a note; click — edit, **−** — delete, drag — reorder |
+| E | Timers | timers, reminders at a date and time, alert sound |
 | C | Colors | pick any pixel on screen; the HEX code goes to the clipboard |
-| G | Settings | three sections — *Expanded bar* (scale, width, height, open shortcut), *Collapsed bar* (hide it, length, thickness), *Screenshots & recording* (shortcut, result card, how long to keep files) — plus position, language, date auto-detect, autostart, updates |
+| G | Settings | four sections — *Expanded bar* (scale, width, height), *Collapsed bar* (hide it, length, thickness), *Screenshots & recording* (result card, how long to keep files), *Keyboard shortcuts* (open the bar, screenshot, section letters) — plus position, language, date auto-detect, autostart, updates |
 
-Section letters follow the physical key, so they work in any keyboard layout.
+Section letters follow the physical key, so they work in any keyboard layout. Change them in Settings → Keyboard shortcuts:
+click a section and press a letter (if another section has it, they swap; Backspace restores the default).
 
 ## Keyboard
 
 | Keys | Result |
 | --- | --- |
-| **Alt + AltGr** | open / close the panel with keyboard focus (Settings → Expanded bar → *Open the bar* sets your own shortcut; Backspace while recording brings Alt + AltGr back) |
+| **Alt + AltGr** | open / close the panel with keyboard focus (Settings → Keyboard shortcuts → *Open the bar* sets your own shortcut; Backspace while recording brings Alt + AltGr back) |
 | ↑ ↓, then → or Enter | choose a section in the list and open it; ← goes back to the list (the panel opened with the keyboard starts on the list) |
 | Letters | switch section |
 | Arrows, 1–9/0, Enter | select and copy |
-| P / E / X / Delete | pin / edit / extract text / delete the selected screenshot |
+| P / F2 / X / Delete | pin / edit / extract text / delete the selected screenshot |
+| F2 | edit the selected row or note |
+| A / S | record an area / the screen (Recording) |
 | A | add a row (Often in use) |
 | Esc | finish editing, then close |
 
@@ -59,7 +62,7 @@ Section letters follow the physical key, so they work in any keyboard layout.
 | Hold **Shift** while releasing the selection | open the editor (arrow, box, marker, pen, text, blur) |
 | Pin | the shot floats above all windows; wheel — zoom, double-click — copy, right-click — close |
 
-In Settings → Screenshots & recording you can switch to a regular shortcut (for example Ctrl+Shift+4: press once for an area,
+In Settings → Keyboard shortcuts you can switch to a regular shortcut (for example Ctrl+Shift+4: press once for an area,
 twice for the full screen).
 
 ### Extract text

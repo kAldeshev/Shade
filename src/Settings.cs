@@ -40,6 +40,18 @@ namespace Shade
         public List<FieldItem> Items = DefaultItems();
         public List<string> Colors = new List<string>();
         public List<TimerItem> Timers = new List<TimerItem>();
+        /// <summary>Letters of the sections, in page order: Screenshots, Recording, Often, Notes, Timers, Colors, Settings.</summary>
+        public string PageKeys = DefaultPageKeys;
+        public const string DefaultPageKeys = "FRQWECG";
+        /// <summary>Letters the sections use for actions (pin, add, area, full screen, text, reminder); never a section key.</summary>
+        public const string ActionKeys = "APSXY";
+        public static bool ValidPageKeys(string k)
+        {
+            if (k == null || k.Length != DefaultPageKeys.Length) return false;
+            for (int i = 0; i < k.Length; i++)
+                if (k[i] < 'A' || k[i] > 'Z' || ActionKeys.IndexOf(k[i]) >= 0 || k.IndexOf(k[i]) != i) return false;
+            return true;
+        }
         public int NoteRemind = 1;            // reminders from note dates: 0 auto, 1 ask, 2 off
         public int TimerSound = 1;            // Sounds index, 0 = off
         public bool RecSys = true, RecMic;    // recording: system sound / microphone
@@ -135,6 +147,7 @@ namespace Shade
                             break;
                         }
                         case "noteremind": int.TryParse(v, out s.NoteRemind); break;
+                        case "pagekeys": if (ValidPageKeys(v.Trim().ToUpperInvariant())) s.PageKeys = v.Trim().ToUpperInvariant(); break;
                         case "timersound": int.TryParse(v, out s.TimerSound); break;
                         case "recsys": s.RecSys = v == "1"; break;
                         case "recmic": s.RecMic = v == "1"; break;
@@ -189,6 +202,7 @@ namespace Shade
                 foreach (var c in Colors) sb.Append("color=").AppendLine(c);
                 foreach (var t in Timers) sb.Append("timer=").Append(t.Start.Ticks).Append('|').Append(t.End.Ticks).Append('|').Append(t.Kind).Append('|').Append(t.NoteId ?? "").Append('|').AppendLine(Clean(t.Label).Replace("|", "/"));
                 sb.Append("noteremind=").AppendLine(NoteRemind.ToString());
+                sb.Append("pagekeys=").AppendLine(PageKeys);
                 sb.Append("timersound=").AppendLine(TimerSound.ToString());
                 sb.Append("recsys=").AppendLine(RecSys ? "1" : "0");
                 sb.Append("recmic=").AppendLine(RecMic ? "1" : "0");

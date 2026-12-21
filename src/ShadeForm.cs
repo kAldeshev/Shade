@@ -31,7 +31,7 @@ namespace Shade
         float PH => _ph;
         float CW => _pw - SB - 48;
         const int PShots = 0, PRec = 1, POften = 2, PNote = 3, PTimers = 4, PColors = 5, PSettings = 6, NPages = 7;
-        static readonly char[] PageKeys = { 'S', 'R', 'O', 'N', 'T', 'C', 'G' };
+        char PageKey(int page) => _cfg.PageKeys[page];
 
         enum St { Collapsed, Hinting, Expanded }
 

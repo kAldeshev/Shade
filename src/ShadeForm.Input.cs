@@ -43,7 +43,10 @@ namespace Shade
 
         // hotkey
         bool _recording, _recOther, _hotkeyOk = true, _openOk = true, _autoStart;
-        int _recWhat;   // which shortcut is being recorded: 0 — screenshot, 1 — open the bar
+        int _recWhat;   // which shortcut is being recorded: 0 — screenshot, 1 — open the bar, 10 + page — a section's letter
+        char _recBad;   // a letter just refused for a section (it belongs to an action)
+
+        string RecRowId() => _recWhat == 0 ? "row:hotkey" : _recWhat == 1 ? "row:openkey" : "row:pk:" + (_recWhat - 10);
 
         // ───────────────────────────── mouse ─────────────────────────────
 
@@ -114,7 +117,7 @@ namespace Shade
             if (_ek == EK.NoteIn && (h == null || h.Id != "nin")) CommitEdit(true);
             if (_ek == EK.NoteItem && (h == null || h.Id != "ni:" + _neId)) CommitEdit(true);
             if (_ek == EK.Timer && (h == null || (h.Id != "tin" && h.Id != "tgo"))) CommitEdit(true);
-            if (_recording && (h == null || h.Id != (_recWhat == 0 ? "row:hotkey" : "row:openkey"))) CancelRecord(true);
+            if (_recording && (h == null || h.Id != RecRowId())) CancelRecord(true);
             if (h != null && h.Id.StartsWith("slider:"))
             {
                 _slideKey = h.Id.Substring(7);
@@ -413,7 +416,7 @@ namespace Shade
             if (vk == 0x1B) { if (_page == PSettings && _setSub != 0) OpenSub(0); else Collapse(); return true; }
             if (!ctrl && !alt && vk >= 'A' && vk <= 'Z')
             {
-                int pi = Array.IndexOf(PageKeys, (char)vk);
+                int pi = _cfg.PageKeys.IndexOf((char)vk);
                 if (pi >= 0) { _side = false; GoPage(pi); return true; }
             }
             if (_side && !ctrl && !alt)
@@ -444,7 +447,7 @@ namespace Shade
                     if (sel < 0 || sel >= n) break;
                     if (vk == 0x0D || (ctrl && vk == 'C')) { CopyShot(sel); return true; }
                     if (vk == 'P') { PinShot(sel); return true; }
-                    if (vk == 'E') { AnnotateShot(sel); return true; }
+                    if (vk == 0x71) { AnnotateShot(sel); return true; }   // F2
                     if (vk == 'X') { ExtractShotText(sel); return true; }
                     if (vk == 0x2E) { _store.Remove(sel); _ksel[PShots] = Math.Min(sel, _store.Items.Count - 1); Kick(); return true; }
                     break;
@@ -453,7 +456,7 @@ namespace Shade
                 {
                     int n = _videos.Items.Count;
                     if (vk == 'A' && _rec == null) { StartRecording(false); return true; }
-                    if (vk == 'F' && _rec == null) { StartRecording(true); return true; }
+                    if (vk == 'S' && _rec == null) { StartRecording(true); return true; }
                     if (digit == 1 && _rec == null) { ToggleRecSys(); return true; }
                     if (digit == 2 && _rec == null) { ToggleRecMic(); return true; }
                     if (_rec != null && (vk == 0x0D || vk == 0x20)) { StopRecording(); return true; }
@@ -469,7 +472,7 @@ namespace Shade
                     if (Nav(vk, n, 1)) { EnsureVisible(POften, _ksel[POften] * 64, _ksel[POften] * 64 + 60); return true; }
                     if (sel < 0 || sel >= n) break;
                     if (vk == 0x0D || (ctrl && vk == 'C')) { ClickField(sel); return true; }
-                    if (vk == 'E' || vk == 0x71) { BeginFieldEdit(sel, EK.Value); _justStartedEdit = true; return true; }
+                    if (vk == 0x71) { BeginFieldEdit(sel, EK.Value); _justStartedEdit = true; return true; }   // F2
                     if (vk == 0x2E) { DeleteItem(sel); return true; }
                     break;
                 }
@@ -498,7 +501,7 @@ namespace Shade
                         return true;
                     }
                     if (sel < 0 || sel >= n) break;
-                    if (vk == 'E' || vk == 0x71) { BeginNoteEdit(_notes[sel].Id); _justStartedEdit = true; return true; }
+                    if (vk == 0x71) { BeginNoteEdit(_notes[sel].Id); _justStartedEdit = true; return true; }   // F2
                     if (vk == 0x2E || vk == 0xBD || vk == 0x6D) { DeleteNote(_notes[sel].Id); return true; }
                     if (vk == 'Y') { CreateNoteReminder(_notes[sel].Id); return true; }
                     if (ctrl && vk == 'C') { if (Clip.Text(_notes[sel].Text)) Flash("ni:" + _notes[sel].Id); return true; }
@@ -793,6 +796,7 @@ namespace Shade
             if (_ek != EK.None) CommitEdit(false);
             _recording = true;
             _recWhat = what;
+            _recBad = '\0';
             _recOther = false;
             // while recording, none of Shade's own shortcuts may fire
             Native.UnregisterHotKey(Handle, 1);
@@ -822,6 +826,20 @@ namespace Shade
             Kick();
         }
 
+        /// <summary>A section gets a new letter; the section that had it takes the old one, so letters stay unique.</summary>
+        void FinishPageKey(int page, char key)
+        {
+            var k = _cfg.PageKeys.ToCharArray();
+            int other = Array.IndexOf(k, key);
+            if (other >= 0 && other != page) k[other] = k[page];
+            k[page] = key;
+            _cfg.PageKeys = new string(k);
+            _cfg.Save();
+            _recording = false;
+            ApplyHotkey();
+            Kick();
+        }
+
         static bool IsModifier(int vk) => vk == 0x10 || vk == 0x11 || vk == 0x12 || vk == 0x5B || vk == 0x5C || (vk >= 0xA0 && vk <= 0xA5);
 
         void RecordKeyDown(int vk)
@@ -834,6 +852,16 @@ namespace Shade
             if (Native.GetKeyState(0x10) < 0) mods |= 4;
             if (Native.GetKeyState(0x5B) < 0 || Native.GetKeyState(0x5C) < 0) mods |= 8;
             if (vk == 0x1B && mods == 0) { CancelRecord(true); return; }
+            if (_recWhat >= 10)
+            {
+                int page = _recWhat - 10;
+                if (mods != 0) return;
+                if (vk == 0x08) { FinishPageKey(page, Settings.DefaultPageKeys[page]); return; }   // Backspace → default letter
+                if (vk < 'A' || vk > 'Z') return;
+                if (Settings.ActionKeys.IndexOf((char)vk) >= 0) { _recBad = (char)vk; Kick(); return; }
+                FinishPageKey(page, (char)vk);
+                return;
+            }
             if (vk == 0x08 && mods == 0) { FinishRecord(0, 0); return; }   // Backspace → default (AltGr / Alt + AltGr)
             bool standalone = (vk >= 0x70 && vk <= 0x87) || vk == 0x2C || vk == 0x13 || vk == 0x91;
             if (mods == 0 && !standalone) return; // needs a modifier
@@ -842,6 +870,7 @@ namespace Shade
 
         void RecordKeyUp(int vk, IntPtr lParam)
         {
+            if (_recWhat >= 10) return;
             bool extended = ((lParam.ToInt64() >> 24) & 1) != 0;
             if (vk == 0x12 && extended && !_recOther) FinishRecord(0, 0);   // AltGr (or Alt + AltGr) alone → default
             else if (vk == 0x2C) FinishRecord(0, 0x2C);                      // PrtSc has no keydown

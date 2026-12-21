@@ -160,7 +160,7 @@ namespace Shade
                 if (i == PRec && _rec != null) gc = RecRed;
                 Gfx.Text(g, NavGlyph[i], F.Icon, C(gc), new RectangleF(r.X + 8, r.Y, 26, r.Height), F.Center);
                 Gfx.Text(g, NavLabel(i), sel ? F.BodySb : F.Body, C(T.Text), new RectangleF(r.X + 42, r.Y, r.Width - 70, r.Height), F.Left);
-                KeyBadge(g, PageKeys[i].ToString(), new RectangleF(r.Right - 26, r.Y + 9, 18, 18));
+                KeyBadge(g, PageKey(i).ToString(), new RectangleF(r.Right - 26, r.Y + 9, 18, 18));
                 if (i == PSettings && _upd.State == Updater.St.Available)
                     Gfx.Fill(g, new RectangleF(r.X + 27, r.Y + 7, 8, 8), 4, C(T.Accent));   // an update is waiting
                 AddHit(id, r, () => { GoPage(ii); EnsureFocus(); });
@@ -248,7 +248,7 @@ namespace Shade
 
         void DrawShots(Graphics g)
         {
-            Header(g, L("Screenshots", "Скриншоты"), L("Click to copy  ·  keys: 1–0 copy, P pin, E edit, X extract text", "Клик или 1–0 — копировать  ·  P закрепить, E править, X извлечь текст"));
+            Header(g, L("Screenshots", "Скриншоты"), L("Click to copy  ·  keys: 1–0 copy, P pin, F2 edit, X extract text", "Клик или 1–0 — копировать  ·  P закрепить, F2 править, X извлечь текст"));
             var items = _store.Items;
             const float gap = 10;
             var area = new RectangleF(CX - 12, 72, CW + 24, PH - 50 - 72);
@@ -387,7 +387,7 @@ namespace Shade
             {
                 float bw = (CW - 10) / 2;
                 RecButton(g, new RectangleF(CX, by, bw, bh), "rec:area", false, L("Record an area", "Записать область"), L("Select with the mouse", "Выделить мышью"), "A", () => StartRecording(false));
-                RecButton(g, new RectangleF(CX + bw + 10, by, bw, bh), "rec:full", true, L("Record the screen", "Записать экран"), L("Monitor under the cursor", "Монитор под курсором"), "F", () => StartRecording(true));
+                RecButton(g, new RectangleF(CX + bw + 10, by, bw, bh), "rec:full", true, L("Record the screen", "Записать экран"), L("Monitor under the cursor", "Монитор под курсором"), "S", () => StartRecording(true));
             }
             else
             {
@@ -494,7 +494,7 @@ namespace Shade
 
         void DrawFields(Graphics g)
         {
-            Header(g, L("Often in use", "Часто используемое"), L("Click to copy  ·  keys: 1–9 copy, E edit, A add", "Нажмите, чтобы скопировать  ·  1–9 копировать, E править, A добавить"));
+            Header(g, L("Often in use", "Часто используемое"), L("Click to copy  ·  keys: 1–9 copy, F2 edit, A add", "Нажмите, чтобы скопировать  ·  1–9 копировать, F2 править, A добавить"));
             HeaderButton(g, "", L("Add", "Добавить"), "add", AddItem, CX + CW);
 
             var area = ScrollArea(76);
@@ -982,10 +982,11 @@ namespace Shade
 
         // ───────── settings: a top level and three sub-pages ─────────
 
-        int _setSub;   // 0 — top level, 1 — expanded bar, 2 — collapsed bar, 3 — screenshots & recording
+        int _setSub;   // 0 — top level, 1 — expanded bar, 2 — collapsed bar, 3 — screenshots & recording, 4 — keyboard shortcuts
 
         string SubTitle(int s) => s == 1 ? L("Expanded bar", "Раскрытая шторка")
             : s == 2 ? L("Collapsed bar", "Свёрнутая шторка")
+            : s == 4 ? L("Keyboard shortcuts", "Горячие клавиши")
             : L("Screenshots & recording", "Скриншоты и запись экрана");
 
         /// <summary>Into a sub-page (from the right) or back to the top level (from the left).</summary>
@@ -1028,6 +1029,7 @@ namespace Shade
                 case 1: SettingsExpanded(g, ref y); break;
                 case 2: SettingsCollapsed(g, ref y); break;
                 case 3: SettingsCapture(g, ref y); break;
+                case 4: SettingsKeys(g, ref y); break;
                 default: SettingsMain(g, ref y); break;
             }
             EndScroll(g, PSettings, st, area, y + sc - area.Y);
@@ -1100,7 +1102,8 @@ namespace Shade
         {
             NavRow(g, ref y, 1, (int)Math.Round(_cfg.Scale * 100) + "% · " + _cfg.PanelW + " × " + _cfg.PanelH);
             NavRow(g, ref y, 2, _cfg.HideBar ? L("Hidden", "Скрыта") : _cfg.BarLen + " × " + _cfg.BarThick);
-            NavRow(g, ref y, 3, _cfg.HotkeyText());
+            NavRow(g, ref y, 3, _cfg.ShowResult ? L("Result card on", "Карточка включена") : L("Result card off", "Карточка выключена"));
+            NavRow(g, ref y, 4, _cfg.HotkeyText() + " · " + _cfg.OpenKeyText());
 
             Row(g, ref y, L("Position", "Положение"), null, false, null, cy =>
                 Segmented(g, "pos", new[] { L("Top", "Сверху"), L("Bottom", "Снизу"), L("Left", "Слева"), L("Right", "Справа") }, _cfg.Edge, CX + CW, cy, 68, SetEdge), controlW: 290);
@@ -1186,7 +1189,11 @@ namespace Shade
             Row(g, ref y, L("Scale", "Масштаб шторки"), null, false, null, cy => Slider(g, "scale", CX + CW, cy));
             Row(g, ref y, L("Width", "Ширина шторки"), null, false, null, cy => Slider(g, "pw", CX + CW, cy));
             Row(g, ref y, L("Height", "Высота шторки"), null, false, null, cy => Slider(g, "ph", CX + CW, cy));
+        }
 
+        /// <summary>Every shortcut in one place: opening the bar, the screenshot key and the section letters.</summary>
+        void SettingsKeys(Graphics g, ref float y)
+        {
             bool recOpen = _recording && _recWhat == 1;
             string openSub = !_openOk
                 ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
@@ -1195,6 +1202,30 @@ namespace Shade
                     : L("Click to set your own shortcut", "Нажмите, чтобы задать своё сочетание");
             Row(g, ref y, L("Open the bar", "Открыть шторку"), openSub, !_openOk, "row:openkey", cy => KeyChip(g, 1, CX + CW, cy), () => StartRecord(1), controlW: 190);
 
+            string hkSub = !_hotkeyOk
+                ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
+                : _recording && _recWhat == 0
+                    ? L("Esc — cancel · AltGr alone or Backspace — AltGr mode", "Esc — отмена · AltGr или Backspace — режим AltGr")
+                    : _cfg.HotVk == 0
+                        ? L("Hold — area · Double-tap — full screen", "Удерживать — область · Дважды — весь экран")
+                        : L("Press — area · Twice — full screen", "Нажать — область · Дважды — весь экран");
+            Row(g, ref y, L("Screenshot", "Скриншот"), hkSub, !_hotkeyOk, "row:hotkey", cy => KeyChip(g, 0, CX + CW, cy), () => StartRecord(0), controlW: 190);
+
+            Gfx.Text(g, L("Sections — a letter opens the section while the panel is open", "Разделы — буква открывает раздел, когда панель открыта"),
+                F.Caption, C(T.Text3), new RectangleF(CX, y + 14, CW, 16), F.Left);
+            y += 34;
+            for (int i = 0; i < NPages; i++)
+            {
+                int page = i;
+                bool rec = _recording && _recWhat == 10 + i;
+                string sub = !rec ? null
+                    : _recBad != '\0'
+                        ? L(_recBad + " is used inside sections — choose another letter", _recBad + " занята действием в разделах — выберите другую букву")
+                        : L("Press a letter · Backspace — " + Settings.DefaultPageKeys[i] + " · Esc — cancel", "Нажмите букву · Backspace — " + Settings.DefaultPageKeys[i] + " · Esc — отмена");
+                Row(g, ref y, NavLabel(i), sub, rec && _recBad != '\0', "row:pk:" + i,
+                    cy => Chip(g, rec ? L("Press a letter…", "Нажмите букву…") : PageKey(page).ToString(), CX + CW, cy, rec),
+                    () => StartRecord(10 + page), controlW: 160);
+            }
         }
 
         void SettingsCollapsed(Graphics g, ref float y)
@@ -1214,15 +1245,6 @@ namespace Shade
 
         void SettingsCapture(Graphics g, ref float y)
         {
-            string hkSub = !_hotkeyOk
-                ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
-                : _recording && _recWhat == 0
-                    ? L("Esc — cancel · AltGr alone or Backspace — AltGr mode", "Esc — отмена · AltGr или Backspace — режим AltGr")
-                    : _cfg.HotVk == 0
-                        ? L("Hold — area · Double-tap — full screen", "Удерживать — область · Дважды — весь экран")
-                        : L("Press — area · Twice — full screen", "Нажать — область · Дважды — весь экран");
-            Row(g, ref y, L("Screenshot", "Скриншот"), hkSub, !_hotkeyOk, "row:hotkey", cy => KeyChip(g, 0, CX + CW, cy), () => StartRecord(0), controlW: 190);
-
 
             Row(g, ref y, L("Show result after capture", "Показывать результат"), L("Preview card in the corner of the screen", "Карточка с превью в углу экрана"), false, "row:result",
                 cy => Toggle(g, "result", CX + CW, cy), () =>
