@@ -110,23 +110,24 @@ the sounds and the list.
 
 ## Pomodoro
 
-The classic rhythm, as in Pomofocus, Session and Be Focused: 25 minutes of focus, a 5-minute break, and a long
-15-minute break after every four focuses. Change the lengths right in the section. The ring shows the time left,
+The classic rhythm, as in Pomofocus, Session and Be Focused: 25 minutes of focus, a 5-minute short break, and a long
+15-minute break after four breaks. Change the lengths right in the section (focus up to 60 minutes). The ring shows the time left,
 the dots show the focuses done in this set. While a pomodoro runs, the bar on the edge fills — warm for focus,
 green for a break.
 
-When a phase ends, the alert sound chosen in Timers plays and a card appears. *Next phase starts*:
-**By hand** — every phase waits for your click; **Breaks** — breaks start by themselves, focus waits for you;
-**All** — focus and breaks follow each other. Delete resets the current phase; pressed again, the whole set.
+When a phase ends, the alert sound chosen in Timers plays and a card appears. *Mode*:
+**Manual** — every phase waits for your click; **Semi-auto** — breaks start by themselves, focus waits for you;
+**Auto** — focus and breaks follow each other. Delete resets the current phase; pressed again, the whole set.
 The timer keeps going even if Shade is closed: the end time is saved.
 
 ## Water
 
-Set your daily goal and the size of your glass; the number of glasses follows (change it and the goal follows).
+Set your daily goal (100 ml steps) and the size of your glass (10 ml steps); the number of glasses follows
+(change it and the goal follows). Click any number to type your own, then press Enter.
 A reminder comes every 30 minutes to 2 hours during the hours you choose (9:00–21:00 by default), only while the
 goal isn't reached, counting from your last glass.
 
-The reminder is a card with three glasses: **empty** (skipped), **half** and **full**. Click the one you drank
+The reminder is a card with three glasses: **empty** (skipped), **half a glass** and **full**. Click the one you drank
 and Shade records it. The same card opens any time with **AltGr + V** (change it in Settings → Keyboard
 shortcuts; Backspace brings back AltGr + V, Delete turns it off). Today's glasses are listed in the section;
 remove a wrong one with its ×.

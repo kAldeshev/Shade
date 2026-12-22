@@ -6,7 +6,7 @@ namespace Shade
 {
     sealed partial class ShadeForm
     {
-        enum EK { None, Label, Value, NoteIn, NoteItem, Timer }
+        enum EK { None, Label, Value, NoteIn, NoteItem, Timer, Num }
 
         // editing
         EK _ek;
@@ -117,6 +117,7 @@ namespace Shade
             if (_ek == EK.NoteIn && (h == null || h.Id != "nin")) CommitEdit(true);
             if (_ek == EK.NoteItem && (h == null || h.Id != "ni:" + _neId)) CommitEdit(true);
             if (_ek == EK.Timer && (h == null || (h.Id != "tin" && h.Id != "tgo"))) CommitEdit(true);
+            if (_ek == EK.Num && (h == null || h.Id != _numId + "=")) CommitEdit(true);
             if (_recording && (h == null || h.Id != RecRowId())) CancelRecord(true);
             if (h != null && h.Id.StartsWith("slider:"))
             {
@@ -358,7 +359,7 @@ namespace Shade
                     if (_swallowChar) { _swallowChar = false; return; }
                     if (_ek != EK.None)
                     {
-                        if (ch >= ' ' && ch != (char)127) { Cur().Insert(ch.ToString()); OnEdited(); }
+                        if (_ek == EK.Num ? char.IsDigit(ch) && (_numEd.Text.Length < 5 || _numEd.SelAll) : ch >= ' ' && ch != (char)127) { Cur().Insert(ch.ToString()); OnEdited(); }
                         return;
                     }
                     if (_state == St.Expanded && _page == PTimers && char.IsDigit(ch))
@@ -384,6 +385,7 @@ namespace Shade
                 case EK.Value: return _edV;
                 case EK.NoteIn: return _nin;
                 case EK.NoteItem: return _ned;
+                case EK.Num: return _numEd;
                 default: return _tin;
             }
         }
@@ -401,7 +403,7 @@ namespace Shade
                     case TextEditor.R.Commit:
                         if (_ek == EK.Timer) { EndEdit(false); StartFromInput(); }
                         else if (_ek == EK.NoteIn) AddNoteFromInput();
-                        else CommitEdit(!_kbdOpen);
+                        else CommitEdit(!_kbdOpen && _ek != EK.Num);   // a typed number keeps the panel in hand
                         return true;
                     case TextEditor.R.Cancel: CancelEdit(); return true;
                     case TextEditor.R.Tab:
@@ -738,6 +740,26 @@ namespace Shade
             Touch();
         }
 
+        // a number typed straight into a − value + stepper
+        readonly TextEditor _numEd = new TextEditor("", false, 5);
+        string _numId;
+        Action<int> _numSet;
+
+        void BeginNumEdit(string id, int value, Action<int> set)
+        {
+            if (_ek == EK.Num && _numId == id) return;
+            if (_ek != EK.None) CommitEdit(false);
+            if (_recording) CancelRecord(false);
+            _ek = EK.Num;
+            _numId = id;
+            _numSet = set;
+            _numEd.Text = value.ToString();
+            _numEd.Caret = _numEd.Text.Length;
+            _numEd.SelAll = true;   // typing replaces the old number
+            EnsureFocus();
+            Touch();
+        }
+
         void BeginTimerInput()
         {
             if (_ek == EK.Timer) return;
@@ -775,6 +797,10 @@ namespace Shade
                 case EK.NoteItem: SaveNoteEdit(); break;
                 case EK.NoteIn: break;   // the draft stays in the field
                 case EK.Timer: break;    // text stays in the field; Enter / Start launches it
+                case EK.Num:
+                    if (int.TryParse(_numEd.Text.Trim(), out int nv)) _numSet?.Invoke(nv);
+                    _numSet = null; _numId = null;
+                    break;
             }
             EndEdit(restoreFocus);
         }
@@ -786,7 +812,7 @@ namespace Shade
                 var it = _cfg.Items[_ei];
                 if (it.Label.Length == 0 && it.Value.Length == 0) { _cfg.Items.RemoveAt(_ei); _cfg.Save(); }
             }
-            EndEdit(!_kbdOpen);
+            EndEdit(!_kbdOpen && _ek != EK.Num);
         }
 
         void EndEdit(bool restoreFocus)
@@ -794,6 +820,7 @@ namespace Shade
             _ek = EK.None;
             _newItem = false;
             _neId = null;
+            _numId = null; _numSet = null;
             if (_edL != null) _edL.SelAll = false;
             if (restoreFocus && !_kbdOpen) GiveBackFocus(true);
             Kick();

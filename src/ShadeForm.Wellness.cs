@@ -39,7 +39,7 @@ namespace Shade
         float PomoProgress() => Gfx.Clamp01(1 - (float)(PomoRemaining().TotalSeconds / (PomoLen(_pPhase) * 60.0)));
         bool PomoFresh => !_pRun && Math.Abs((_pLeft - TimeSpan.FromMinutes(PomoLen(_pPhase))).TotalSeconds) < 1;
 
-        string PhaseName(int ph) => ph == PhFocus ? L("Focus", "Фокус") : ph == PhShort ? L("Break", "Перерыв") : L("Long break", "Длинный перерыв");
+        string PhaseName(int ph) => ph == PhFocus ? L("Focus", "Фокус") : ph == PhShort ? L("Short break", "Короткий перерыв") : L("Long break", "Длинный перерыв");
         Color PhaseColor(int ph) => ph == PhFocus ? Tomato : T.Green;
 
         void LoadPomo()
@@ -182,7 +182,7 @@ namespace Shade
             Kick();
         }
 
-        static readonly int[] FocusOpts = { 15, 25, 30, 45, 50 }, ShortOpts = { 5, 10, 15 }, LongOpts = { 15, 20, 30 };
+        static readonly int[] FocusOpts = { 15, 25, 30, 45, 50, 60 }, ShortOpts = { 5, 10, 15 }, LongOpts = { 15, 20, 30 };
 
         static int Nearest(int[] opts, int v)
         {
@@ -240,6 +240,9 @@ namespace Shade
             AddHit("pomo:reset", rs, PomoReset);
             if (_kbd)
             {
+                string sp = L("Space", "Пробел");
+                float kw = Gfx.MeasureW(g, sp, F.Key) + 10;
+                KeyBadge(g, sp, new RectangleF(mb.Right - kw + 4, mb.Y - 6, kw, 16));
                 KeyBadge(g, "S", new RectangleF(sk.Right - 12, sk.Y - 6, 16, 16));
             }
             // names of the round buttons on hover
@@ -250,14 +253,13 @@ namespace Shade
 
             // settings on the right
             float rx = CX + D + 40, rw = CX + CW - rx, y = 74;
-            PomoRow(g, ref y, rx, rw, L("Focus", "Фокус"), "pf", FocusOpts, _cfg.PomoFocus, 40, v => SetPomoLen(PhFocus, v));
-            PomoRow(g, ref y, rx, rw, L("Break", "Перерыв"), "ps", ShortOpts, _cfg.PomoShort, 40, v => SetPomoLen(PhShort, v));
-            PomoRow(g, ref y, rx, rw, L("Long break", "Длинный"), "pl", LongOpts, _cfg.PomoLong, 40, v => SetPomoLen(PhLong, v));
-            Gfx.Text(g, L("Minutes · a long break after 4 focuses", "Минуты · длинный — после 4 фокусов"), F.Caption, C(T.Text3), new RectangleF(rx, y + 2, rw, 16), F.Left);
+            PomoRow(g, ref y, rx, rw, L("Focus", "Фокус"), null, "pf", FocusOpts, _cfg.PomoFocus, 40, v => SetPomoLen(PhFocus, v));
+            PomoRow(g, ref y, rx, rw, L("Short break", "Короткий перерыв"), null, "ps", ShortOpts, _cfg.PomoShort, 40, v => SetPomoLen(PhShort, v));
+            PomoRow(g, ref y, rx, rw, L("Long break", "Длинный перерыв"), L("After 4 breaks", "После 4 перерывов"), "pl", LongOpts, _cfg.PomoLong, 40, v => SetPomoLen(PhLong, v));
+            y += 6;
+            Gfx.Text(g, L("Mode", "Режим"), F.Body, C(T.Text), new RectangleF(rx, y, rw, 22), F.Left);
             y += 24;
-            Gfx.Text(g, L("Next phase starts", "Следующий этап"), F.Body, C(T.Text), new RectangleF(rx, y, rw, 22), F.Left);
-            y += 24;
-            Segmented(g, "pauto", new[] { L("By hand", "Вручную"), L("Breaks", "Перерывы"), L("All", "Всё само") }, _cfg.PomoAuto, rx + rw, y + 17, Math.Min(86, (rw - 4) / 3),
+            Segmented(g, "pauto", new[] { L("Manual", "Вручную"), L("Semi-auto", "Полуавто"), L("Auto", "Авто") }, _cfg.PomoAuto, rx + rw, y + 17, Math.Min(86, (rw - 4) / 3),
                 i => { _cfg.PomoAuto = i; _cfg.Save(); Kick(); });
             y += 40;
             string autoSub = _cfg.PomoAuto == 0 ? L("Each phase waits for your click", "Каждый этап ждёт вашего нажатия")
@@ -274,12 +276,18 @@ namespace Shade
 
         string HumanMin(int m) => m < 60 ? m + L(" min", " мин") : (m / 60) + L(" h", " ч") + (m % 60 > 0 ? " " + (m % 60) + L(" min", " мин") : "");
 
-        void PomoRow(Graphics g, ref float y, float x, float w, string label, string key, int[] opts, int value, float segW, Action<int> set)
+        void PomoRow(Graphics g, ref float y, float x, float w, string label, string sub, string key, int[] opts, int value, float segW, Action<int> set)
         {
             var labels = new string[opts.Length];
             for (int i = 0; i < opts.Length; i++) labels[i] = opts[i].ToString();
-            segW = Math.Min(segW, (w - 90) / opts.Length);
-            Gfx.Text(g, label, F.Body, C(T.Text), new RectangleF(x, y, w, 40), F.Left);
+            float lw = Math.Max(Gfx.MeasureW(g, label, F.Body), sub != null ? Gfx.MeasureW(g, sub, F.Caption) : 0);
+            segW = Math.Min(segW, (w - lw - 12) / opts.Length);
+            if (sub == null) Gfx.Text(g, label, F.Body, C(T.Text), new RectangleF(x, y, w, 40), F.Left);
+            else
+            {
+                Gfx.Text(g, label, F.Body, C(T.Text), new RectangleF(x, y + 1, w, 22), F.Left);
+                Gfx.Text(g, sub, F.Caption, C(T.Text3), new RectangleF(x, y + 21, w, 16), F.Left);
+            }
             Segmented(g, key, labels, Nearest(opts, value), x + w, y + 20, segW, i => set(opts[i]));
             y += 42;
         }
@@ -396,8 +404,8 @@ namespace Shade
         void DrawWater(Graphics g)
         {
             string key = _cfg.WaterKeyText();
-            Header(g, L("Water", "Водный баланс"), L("Enter — glass · 1 — half · Delete — undo · " + key + " — the card",
-                                                     "Enter — стакан · 1 — половина · Delete — отменить · " + key + " — плашка"));
+            Header(g, L("Water", "Водный баланс"), L("Enter — glass · 1 — half a glass · Delete — undo · " + key + " — the card",
+                                                     "Enter — стакан · 1 — пол стакана · Delete — отменить · " + key + " — плашка"));
             int total = _water.TodayMl();
             float level = total / (float)Math.Max(1, _cfg.WaterGoal);
 
@@ -414,19 +422,22 @@ namespace Shade
             Gfx.Text(g, Ml(total) + L(" ml", " мл"), F.Num, C(T.Text), new RectangleF(lx, gr.Bottom + 8, lw, 26), F.Center);
             Gfx.Text(g, L("of ", "из ") + Ml(_cfg.WaterGoal) + L(" ml", " мл"), F.Caption, C(T.Text2), new RectangleF(lx, gr.Bottom + 34, lw, 16), F.Center);
 
-            float by = gr.Bottom + 58, bw = (lw - 8) / 2;
+            float by = gr.Bottom + 58;
             int half = (int)Math.Round(_cfg.WaterGlass / 2.0);
-            WaterAddButton(g, new RectangleF(lx, by, bw, 32), "wadd:half", L("Half", "Половина"), half, "1", () => AddWater(half));
-            WaterAddButton(g, new RectangleF(lx + bw + 8, by, bw, 32), "wadd:full", L("Glass", "Стакан"), _cfg.WaterGlass, "↵", () => AddWater(_cfg.WaterGlass));
+            string hl = L("Half a glass", "Пол стакана"), fl = L("Glass", "Стакан");
+            float hw = Gfx.MeasureW(g, "+ " + hl, F.SmallSb) + 18, fw = Gfx.MeasureW(g, "+ " + fl, F.SmallSb) + 18;
+            float bw1 = Math.Max(hw, (lw - 8) * hw / (hw + fw)), bx = lx + Math.Min(0, (lw - 8 - bw1 - fw) / 2), bw2 = Math.Max(fw, lw - 8 - bw1);
+            WaterAddButton(g, new RectangleF(bx, by, bw1, 32), "wadd:half", hl, half, "1", () => AddWater(half));
+            WaterAddButton(g, new RectangleF(bx + bw1 + 8, by, bw2, 32), "wadd:full", fl, _cfg.WaterGlass, "↵", () => AddWater(_cfg.WaterGlass));
 
             // settings on the right
             float rx = CX + lw + 36, rw = CX + CW - rx, y = 74;
             WaterRow(g, ref y, rx, rw, L("Daily goal", "Норма в день"), "wgoal", Ml(_cfg.WaterGoal) + L(" ml", " мл"), 94,
-                () => SetWaterGoal(_cfg.WaterGoal - 250), () => SetWaterGoal(_cfg.WaterGoal + 250));
+                () => SetWaterGoal(_cfg.WaterGoal - 100), () => SetWaterGoal(_cfg.WaterGoal + 100), _cfg.WaterGoal, SetWaterGoal);
             WaterRow(g, ref y, rx, rw, L("Glass", "Объём стакана"), "wglass", _cfg.WaterGlass + L(" ml", " мл"), 94,
-                () => SetWaterGlass(_cfg.WaterGlass - 50), () => SetWaterGlass(_cfg.WaterGlass + 50));
+                () => SetWaterGlass(_cfg.WaterGlass - 10), () => SetWaterGlass(_cfg.WaterGlass + 10), _cfg.WaterGlass, SetWaterGlass);
             WaterRow(g, ref y, rx, rw, L("Glasses a day", "Стаканов в день"), "wcount", WaterGlasses.ToString(), 94,
-                () => SetWaterGlasses(WaterGlasses - 1), () => SetWaterGlasses(WaterGlasses + 1));
+                () => SetWaterGlasses(WaterGlasses - 1), () => SetWaterGlasses(WaterGlasses + 1), WaterGlasses, SetWaterGlasses);
 
             Gfx.Text(g, L("Remind", "Напоминать"), F.Body, C(T.Text), new RectangleF(rx, y, 90, 40), F.Left);
             var ev = new[] { L("Off", "Выкл."), "30" + L("m", "м"), "1" + L("h", "ч"), L("1.5h", "1,5ч"), "2" + L("h", "ч") };
@@ -436,9 +447,11 @@ namespace Shade
             float a0 = _alpha;
             if (_cfg.WaterEvery == 0) _alpha *= 0.45f;
             Gfx.Text(g, L("During", "Время"), F.Body, C(T.Text), new RectangleF(rx, y, 70, 40), F.Left);
-            float sx = Stepper(g, "wto", _cfg.WaterTo.ToString("00") + ":00", rx + rw, y + 20, 46, () => SetWaterHours(_cfg.WaterFrom, _cfg.WaterTo - 1), () => SetWaterHours(_cfg.WaterFrom, _cfg.WaterTo + 1));
+            float sx = Stepper(g, "wto", _cfg.WaterTo.ToString("00") + ":00", rx + rw, y + 20, 46, () => SetWaterHours(_cfg.WaterFrom, _cfg.WaterTo - 1), () => SetWaterHours(_cfg.WaterFrom, _cfg.WaterTo + 1),
+                _cfg.WaterTo, v => SetWaterHours(_cfg.WaterFrom, v));
             Gfx.Text(g, "–", F.Body, C(T.Text2), new RectangleF(sx - 14, y, 12, 40), F.Center);
-            Stepper(g, "wfrom", _cfg.WaterFrom.ToString("00") + ":00", sx - 16, y + 20, 46, () => SetWaterHours(_cfg.WaterFrom - 1, _cfg.WaterTo), () => SetWaterHours(_cfg.WaterFrom + 1, _cfg.WaterTo));
+            Stepper(g, "wfrom", _cfg.WaterFrom.ToString("00") + ":00", sx - 16, y + 20, 46, () => SetWaterHours(_cfg.WaterFrom - 1, _cfg.WaterTo), () => SetWaterHours(_cfg.WaterFrom + 1, _cfg.WaterTo),
+                _cfg.WaterFrom, v => SetWaterHours(v, Math.Max(_cfg.WaterTo, v + 1)));
             _alpha = a0;
             y += 42;
             var next = NextWaterReminder();
@@ -490,15 +503,15 @@ namespace Shade
             AddHit(id, r, act);
         }
 
-        void WaterRow(Graphics g, ref float y, float x, float w, string label, string id, string value, float valueW, Action minus, Action plus)
+        void WaterRow(Graphics g, ref float y, float x, float w, string label, string id, string value, float valueW, Action minus, Action plus, int raw, Action<int> set)
         {
             Gfx.Text(g, label, F.Body, C(T.Text), new RectangleF(x, y, w - valueW - 60, 40), F.Left);
-            Stepper(g, id, value, x + w, y + 20, valueW, minus, plus);
+            Stepper(g, id, value, x + w, y + 20, valueW, minus, plus, raw, set);
             y += 42;
         }
 
-        /// <summary>− value + ; returns its left edge.</summary>
-        float Stepper(Graphics g, string id, string value, float right, float cy, float valueW, Action minus, Action plus)
+        /// <summary>− value + ; a click on the value lets you type the number. Returns its left edge.</summary>
+        float Stepper(Graphics g, string id, string value, float right, float cy, float valueW, Action minus, Action plus, int raw, Action<int> set)
         {
             const float b = 26;
             var pr = new RectangleF(right - b, cy - b / 2, b, b);
@@ -510,7 +523,20 @@ namespace Shade
             Gfx.Fill(g, Gfx.ScaleAbout(pr, 1 - 0.1f * P(id + "+")), 7, C(T.Sel, H(id + "+") * 1.4f));
             Gfx.Text(g, "\uE738", F.IconXs, C(T.Text2), mr, F.Center);
             Gfx.Text(g, "\uE710", F.IconXs, C(T.Text2), pr, F.Center);
-            Gfx.Text(g, value, F.SmallSb, C(T.Text), vr, F.Center);
+            bool editing = _ek == EK.Num && _numId == id;
+            if (editing)
+            {
+                Gfx.Fill(g, RectangleF.Inflate(vr, 1, -1), 7, C(T.Card));
+                Gfx.Stroke(g, RectangleF.Inflate(vr, 1, -1), 7, C(T.Accent), 1.5f);
+                float ew = Math.Min(vr.Width - 8, Gfx.MeasureW(g, _numEd.Text, F.SmallSb) + 3);
+                DrawEditor(g, _numEd, new RectangleF(vr.X + (vr.Width - ew) / 2, vr.Y + 3, ew, vr.Height - 6), F.SmallSb, "", true, T.Text);
+            }
+            else
+            {
+                if (H(id + "=") > 0.01f) Gfx.Fill(g, RectangleF.Inflate(vr, 1, -1), 7, C(T.Sel, H(id + "=") * 1.2f));
+                Gfx.Text(g, value, F.SmallSb, C(T.Text), vr, F.Center);
+            }
+            AddHit(id + "=", vr, () => BeginNumEdit(id, raw, set));
             AddHit(id + "-", mr, minus);
             AddHit(id + "+", pr, plus);
             return box.X;

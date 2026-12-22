@@ -158,7 +158,7 @@ namespace Shade
             _wa = wa; S = scale; _title = title; _sub = sub; _progress = progress; _focus = focus; _pick = pick;
             int half = (int)Math.Round(glass / 2.0);
             _ml = new[] { 0, half, glass };
-            _names = ru ? new[] { "Не пил", "Половину", "Весь стакан" } : new[] { "Skipped", "Half", "A full glass" };
+            _names = ru ? new[] { "Не пил", "Пол стакана", "Весь стакан" } : new[] { "Skipped", "Half a glass", "A full glass" };
             string ml = ru ? " мл" : " ml";
             _amounts = new[] { "0" + ml, half + ml, glass + ml };
             _close = ru ? "Закрыть" : "Close";
