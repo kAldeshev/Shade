@@ -42,11 +42,11 @@ namespace Shade
         Point _pressPt;
 
         // hotkey
-        bool _recording, _recOther, _hotkeyOk = true, _openOk = true, _autoStart;
-        int _recWhat;   // which shortcut is being recorded: 0 — screenshot, 1 — open the bar, 10 + page — a section's letter
+        bool _recording, _recOther, _hotkeyOk = true, _openOk = true, _waterOk = true, _autoStart;
+        int _recWhat;   // which shortcut is being recorded: 0 — screenshot, 1 — open the bar, 2 — water card, 10 + page — a section's letter
         char _recBad;   // a letter just refused for a section (it belongs to an action)
 
-        string RecRowId() => _recWhat == 0 ? "row:hotkey" : _recWhat == 1 ? "row:openkey" : "row:pk:" + (_recWhat - 10);
+        string RecRowId() => _recWhat == 0 ? "row:hotkey" : _recWhat == 1 ? "row:openkey" : _recWhat == 2 ? "row:waterkey" : "row:pk:" + (_recWhat - 10);
 
         // ───────────────────────────── mouse ─────────────────────────────
 
@@ -333,6 +333,7 @@ namespace Shade
                 case Native.WM_HOTKEY:
                     if (m.WParam.ToInt32() == 1) OnHotkey();
                     else if (m.WParam.ToInt32() == 2) ToggleByKeyboard();
+                    else if (m.WParam.ToInt32() == 3) ShowWaterCard(true);
                     return;
                 case Native.WM_KEYDOWN:
                 case Native.WM_SYSKEYDOWN:
@@ -510,6 +511,16 @@ namespace Shade
                 case PTimers:
                     if (TimerKey(vk)) return true;
                     if (di >= 0) return false; // digits start typing via WM_CHAR
+                    break;
+                case PPomo:
+                    if (vk == 0x20 || vk == 0x0D) { PomoToggle(); return true; }
+                    if (vk == 'S') { PomoSkip(); return true; }
+                    if (vk == 0x2E || vk == 0x08) { PomoReset(); return true; }
+                    break;
+                case PWater:
+                    if (vk == 0x0D || digit == 2) { AddWater(_cfg.WaterGlass); return true; }
+                    if (digit == 1) { AddWater((int)Math.Round(_cfg.WaterGlass / 2.0)); return true; }
+                    if (vk == 0x2E || vk == 0x08) { UndoLastWater(); return true; }
                     break;
                 case PColors:
                 {
@@ -801,7 +812,8 @@ namespace Shade
             // while recording, none of Shade's own shortcuts may fire
             Native.UnregisterHotKey(Handle, 1);
             Native.UnregisterHotKey(Handle, 2);
-            if (_hook != null) { _hook.CaptureEnabled = false; _hook.AltAltGrEnabled = false; }
+            Native.UnregisterHotKey(Handle, 3);
+            if (_hook != null) { _hook.CaptureEnabled = false; _hook.AltAltGrEnabled = false; _hook.ComboVk = 0; }
             EnsureFocus();
             Kick();
         }
@@ -818,6 +830,7 @@ namespace Shade
         void FinishRecord(int mods, int vk)
         {
             if (_recWhat == 0) { _cfg.HotMods = mods; _cfg.HotVk = vk; }
+            else if (_recWhat == 2) { _cfg.WaterMods = mods; _cfg.WaterVk = vk; }
             else { _cfg.OpenMods = mods; _cfg.OpenVk = vk; }
             _cfg.Save();
             _recording = false;
@@ -852,6 +865,17 @@ namespace Shade
             if (Native.GetKeyState(0x10) < 0) mods |= 4;
             if (Native.GetKeyState(0x5B) < 0 || Native.GetKeyState(0x5C) < 0) mods |= 8;
             if (vk == 0x1B && mods == 0) { CancelRecord(true); return; }
+            if (_recWhat == 2)
+            {
+                // AltGr counts as its own modifier (it arrives as Ctrl + Alt); Shade catches AltGr + key itself
+                if (Native.GetKeyState(0xA5) < 0) mods = 16;
+                if (mods == 0 && vk == 0x08) { FinishRecord(16, 0x56); return; }   // Backspace → AltGr + V
+                if (mods == 0 && vk == 0x2E) { FinishRecord(16, 0); return; }      // Delete → no shortcut
+                bool fkey = (vk >= 0x70 && vk <= 0x87) || vk == 0x13 || vk == 0x91;
+                if (mods == 0 && !fkey) return;
+                FinishRecord(mods, vk);
+                return;
+            }
             if (_recWhat >= 10)
             {
                 int page = _recWhat - 10;
@@ -870,7 +894,7 @@ namespace Shade
 
         void RecordKeyUp(int vk, IntPtr lParam)
         {
-            if (_recWhat >= 10) return;
+            if (_recWhat >= 10 || _recWhat == 2) return;
             bool extended = ((lParam.ToInt64() >> 24) & 1) != 0;
             if (vk == 0x12 && extended && !_recOther) FinishRecord(0, 0);   // AltGr (or Alt + AltGr) alone → default
             else if (vk == 0x2C) FinishRecord(0, 0x2C);                      // PrtSc has no keydown
@@ -880,12 +904,14 @@ namespace Shade
         {
             Native.UnregisterHotKey(Handle, 1);
             Native.UnregisterHotKey(Handle, 2);
+            Native.UnregisterHotKey(Handle, 3);
             if (_hook == null)
             {
                 _hook = new KeyHook();
                 _hook.Hold += () => StartAreaCapture();
                 _hook.DoubleTap += () => CaptureFullNow();
                 _hook.AltAltGr += ToggleByKeyboard;
+                _hook.Combo += () => ShowWaterCard(true);
             }
             _hook.CaptureEnabled = _cfg.HotVk == 0;
             _hotkeyOk = _cfg.HotVk == 0
@@ -895,6 +921,11 @@ namespace Shade
             _openOk = _cfg.OpenVk == 0
                 ? _hook.Installed
                 : Native.RegisterHotKey(Handle, 2, (uint)_cfg.OpenMods | 0x4000, (uint)_cfg.OpenVk);
+            bool altGr = (_cfg.WaterMods & 16) != 0;
+            _hook.ComboVk = _cfg.WaterVk != 0 && altGr ? _cfg.WaterVk : 0;
+            _waterOk = _cfg.WaterVk == 0 || (altGr
+                ? _hook.Installed
+                : Native.RegisterHotKey(Handle, 3, (uint)(_cfg.WaterMods & 15) | 0x4000, (uint)_cfg.WaterVk));
         }
     }
 }

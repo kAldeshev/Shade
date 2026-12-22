@@ -47,7 +47,7 @@ namespace Shade
         {
             float rad = Math.Min(pill.Width, pill.Height) / 2;
             Gfx.Fill(g, pill, rad, PillColor(pulse));
-            float prog = TimerProgress();
+            float prog = BarProgress(out var fill);
             if (prog >= 0 && _rec == null)
             {
                 // an active timer fills the bar as time passes
@@ -56,7 +56,7 @@ namespace Shade
                 var f = _cfg.Edge < 2
                     ? new RectangleF(pill.X, pill.Y, pill.Width * prog, pill.Height)
                     : new RectangleF(pill.X, pill.Bottom - pill.Height * prog, pill.Width, pill.Height * prog);
-                using (var b = new SolidBrush(Gfx.Alpha(T.Accent, 0.95f))) g.FillRectangle(b, f);
+                using (var b = new SolidBrush(Gfx.Alpha(fill, 0.95f))) g.FillRectangle(b, f);
                 g.Restore(st);
             }
             Gfx.Stroke(g, RectangleF.Inflate(pill, 0.5f, 0.5f), rad + 0.5f, Gfx.Alpha(T.PillBorder, 0.7f + 0.3f * hint), Math.Max(1f, d * 0.8f));
@@ -112,6 +112,8 @@ namespace Shade
                     case POften: DrawFields(g); break;
                     case PNote: DrawNote(g); break;
                     case PTimers: DrawTimers(g); break;
+                    case PPomo: DrawPomodoro(g); break;
+                    case PWater: DrawWater(g); break;
                     case PColors: DrawColors(g); break;
                     default: DrawSettings(g); break;
                 }
@@ -123,8 +125,12 @@ namespace Shade
 
         // ───────── sidebar ─────────
 
-        float SideY(int i) => i < PSettings ? 14 + i * 38 : PH - 14 - 36;
-        static readonly string[] NavGlyph = { "", "", "", "", "", "", "" };
+        // the list tightens on a short panel so all sections fit above Settings
+        float SidePitch => Math.Min(38, (PH - 106) / (NPages - 2));
+        float SideH => Math.Min(36, SidePitch - 2);
+        float SideY(int i) => i < PSettings ? 14 + i * SidePitch : PH - 14 - 36;
+        float SideHOf(int i) => i < PSettings ? SideH : 36;
+        static readonly string[] NavGlyph = { "", "", "", "", "", "", "", "", "" };
 
         string NavLabel(int i)
         {
@@ -135,6 +141,8 @@ namespace Shade
                 case POften: return L("Often in use", "Часто нужное");
                 case PNote: return L("Notes", "Заметки");
                 case PTimers: return L("Timers", "Таймеры");
+                case PPomo: return L("Pomodoro", "Помодоро");
+                case PWater: return L("Water", "Водный баланс");
                 case PColors: return L("Colors", "Цвета");
                 default: return L("Settings", "Настройки");
             }
@@ -145,22 +153,23 @@ namespace Shade
             using (var b = new SolidBrush(C(T.Sidebar))) g.FillRectangle(b, 0, 0, SB, PH);
             using (var pen = new Pen(C(T.Hairline), 1 / S)) g.DrawLine(pen, SB, 0, SB, PH);
 
-            float sy = _a.Get("sel", SideY(_page));
-            Gfx.Fill(g, new RectangleF(10, sy, SB - 20, 36), 9, C(T.Sel, 1.4f));
-            if (_kbd && _side) Ring(g, new RectangleF(10, sy, SB - 20, 36), 9);
+            float sy = _a.Get("sel", SideY(_page)), sh = SideHOf(_page);
+            Gfx.Fill(g, new RectangleF(10, sy, SB - 20, sh), 9, C(T.Sel, 1.4f));
+            if (_kbd && _side) Ring(g, new RectangleF(10, sy, SB - 20, sh), 9);
 
             for (int i = 0; i < NPages; i++)
             {
                 int ii = i;
-                var r = new RectangleF(10, SideY(i), SB - 20, 36);
+                var r = new RectangleF(10, SideY(i), SB - 20, SideHOf(i));
                 string id = "nav:" + i;
                 bool sel = i == _page;
                 if (!sel) Gfx.Fill(g, r, 9, C(T.Sel, H(id) * 0.8f + P(id) * 0.6f));
                 var gc = sel ? T.Accent : T.Text2;
                 if (i == PRec && _rec != null) gc = RecRed;
+                if (i == PPomo && _pRun) gc = PhaseColor(_pPhase);
                 Gfx.Text(g, NavGlyph[i], F.Icon, C(gc), new RectangleF(r.X + 8, r.Y, 26, r.Height), F.Center);
                 Gfx.Text(g, NavLabel(i), sel ? F.BodySb : F.Body, C(T.Text), new RectangleF(r.X + 42, r.Y, r.Width - 70, r.Height), F.Left);
-                KeyBadge(g, PageKey(i).ToString(), new RectangleF(r.Right - 26, r.Y + 9, 18, 18));
+                KeyBadge(g, PageKey(i).ToString(), new RectangleF(r.Right - 26, r.Y + (r.Height - 18) / 2, 18, 18));
                 if (i == PSettings && _upd.State == Updater.St.Available)
                     Gfx.Fill(g, new RectangleF(r.X + 27, r.Y + 7, 8, 8), 4, C(T.Accent));   // an update is waiting
                 AddHit(id, r, () => { GoPage(ii); EnsureFocus(); });
@@ -1211,6 +1220,13 @@ namespace Shade
                         : L("Press — area · Twice — full screen", "Нажать — область · Дважды — весь экран");
             Row(g, ref y, L("Screenshot", "Скриншот"), hkSub, !_hotkeyOk, "row:hotkey", cy => KeyChip(g, 0, CX + CW, cy), () => StartRecord(0), controlW: 190);
 
+            string wSub = !_waterOk
+                ? L("This shortcut is taken by another app", "Сочетание занято другой программой")
+                : _recording && _recWhat == 2
+                    ? L("Esc — cancel · Backspace — AltGr + V · Delete — off", "Esc — отмена · Backspace — AltGr + V · Delete — выключить")
+                    : L("“How much did you drink?” from anywhere", "Плашка «Сколько выпили?» из любого окна");
+            Row(g, ref y, L("Water", "Водный баланс"), wSub, !_waterOk, "row:waterkey", cy => KeyChip(g, 2, CX + CW, cy), () => StartRecord(2), controlW: 190);
+
             Gfx.Text(g, L("Sections — a letter opens the section while the panel is open", "Разделы — буква открывает раздел, когда панель открыта"),
                 F.Caption, C(T.Text3), new RectangleF(CX, y + 14, CW, 16), F.Left);
             y += 34;
@@ -1381,11 +1397,11 @@ namespace Shade
             Gfx.Text(g, s, F.SmallSb, C(active ? T.Accent : T.Text), r, F.Center);
         }
 
-        /// <param name="what">0 — screenshot key, 1 — open the bar</param>
+        /// <param name="what">0 — screenshot key, 1 — open the bar, 2 — water card</param>
         void KeyChip(Graphics g, int what, float right, float cy)
         {
             bool rec = _recording && _recWhat == what;
-            Chip(g, rec ? L("Press a shortcut…", "Нажмите сочетание…") : what == 0 ? _cfg.HotkeyText() : _cfg.OpenKeyText(), right, cy, rec);
+            Chip(g, rec ? L("Press a shortcut…", "Нажмите сочетание…") : what == 0 ? _cfg.HotkeyText() : what == 2 ? _cfg.WaterKeyText() : _cfg.OpenKeyText(), right, cy, rec);
         }
 
         readonly Dictionary<string, RectangleF> _tracks = new Dictionary<string, RectangleF>();

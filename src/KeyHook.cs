@@ -10,6 +10,7 @@ namespace Shade
     ///   Left Alt + AltGr (either order)       → AltAltGr (open / close the bar, when AltAltGrEnabled)
     ///   AltGr held ≥ 380 ms, nothing else     → Hold        (when CaptureEnabled)
     ///   AltGr tapped twice quickly            → DoubleTap   (when CaptureEnabled)
+    ///   AltGr + ComboVk                       → Combo       (the water card; the key is swallowed)
     /// AltGr + any other key is left alone, so typing special characters still works.
     /// </summary>
     sealed class KeyHook : IDisposable
@@ -23,11 +24,14 @@ namespace Shade
         long _downAt, _lastTap;
 
         public bool CaptureEnabled, AltAltGrEnabled = true;
+        /// <summary>Key that, pressed with AltGr held, raises <see cref="Combo"/>; 0 — none.</summary>
+        public int ComboVk;
+        bool _eatUp;
 
         // Test mode (SHADE_DEBUG=1) also accepts synthesized keys, so scripted demos can press AltGr.
         // Our own masking key (0xE8) is always ignored.
         static readonly bool AcceptInjected = Environment.GetEnvironmentVariable("SHADE_DEBUG") == "1";
-        public event Action Hold, DoubleTap, AltAltGr;
+        public event Action Hold, DoubleTap, AltAltGr, Combo;
 
         public KeyHook()
         {
@@ -93,6 +97,13 @@ namespace Shade
                             }
                             else _lastTap = 0;
                         }
+                    }
+                    else if (ComboVk != 0 && k.vkCode == ComboVk && (_down || (up && _eatUp)))
+                    {
+                        // AltGr + the combo key: ours, so the app underneath never sees it
+                        if (!up) { _other = true; _hold.Stop(); _lastTap = 0; if (!_eatUp) Post(Combo); _eatUp = true; }   // auto-repeat fires once
+                        else _eatUp = false;
+                        return (IntPtr)1;
                     }
                     else if (!up && !(k.vkCode == VK_LCONTROL && (k.scanCode & 0x200) != 0))
                     {

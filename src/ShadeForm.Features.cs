@@ -630,8 +630,9 @@ namespace Shade
         void SecondTick()
         {
             CheckTimers();
-            if (_cfg.Timers.Count == 0 && _rec == null) _sec.Stop();
-            if (_state == St.Collapsed || _page == PTimers || _page == PRec) Render();
+            CheckPomo();
+            if (_cfg.Timers.Count == 0 && _rec == null && !_pRun) _sec.Stop();
+            if (_state == St.Collapsed || _page == PTimers || _page == PRec || _page == PPomo) Render();
         }
 
         void CheckTimers()
@@ -691,6 +692,14 @@ namespace Shade
             var n = NoteById(noteId);
             InsertTimer(new TimerItem { Kind = 1, NoteId = n != null ? noteId : null, Start = now, End = now.AddMinutes(10), Label = t.Label });
             if (n != null) { n.Rem = 1; n.When = now.AddMinutes(10); SaveNotes(); }
+        }
+
+        /// <summary>What fills the collapsed bar: a running pomodoro (its colour), else the timer that ends first; -1 — nothing.</summary>
+        float BarProgress(out Color color)
+        {
+            color = T.Accent;
+            if (_pRun) { color = PhaseColor(_pPhase); return PomoProgress(); }
+            return TimerProgress();
         }
 
         /// <summary>Progress (0..1) of the timer (not reminder) that ends first, or -1.</summary>

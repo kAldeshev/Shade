@@ -30,7 +30,7 @@ namespace Shade
         float PW => _pw;
         float PH => _ph;
         float CW => _pw - SB - 48;
-        const int PShots = 0, PRec = 1, POften = 2, PNote = 3, PTimers = 4, PColors = 5, PSettings = 6, NPages = 7;
+        const int PShots = 0, PRec = 1, POften = 2, PNote = 3, PTimers = 4, PPomo = 5, PWater = 6, PColors = 7, PSettings = 8, NPages = 9;
         char PageKey(int page) => _cfg.PageKeys[page];
 
         enum St { Collapsed, Hinting, Expanded }
@@ -73,6 +73,7 @@ namespace Shade
         {
             _store = new ShotStore(this);
             _notes = NoteStore.Load();
+            _water = WaterLog.Load();
             _frame.Tick += (s, e) => FrameTick();
             _poll.Tick += (s, e) => PollTick();
             _fsCheck.Tick += (s, e) => SlowTick();
@@ -95,6 +96,7 @@ namespace Shade
             SyncNoteReminders();
             Relayout();
             ApplyHotkey();
+            LoadPomo();
             SystemEvents.DisplaySettingsChanged += OnDisplayChanged;
             SystemEvents.UserPreferenceChanged += OnPrefChanged;
             Render();
@@ -327,6 +329,7 @@ namespace Shade
         void SlowTick()
         {
             CheckFullscreen();
+            CheckWater();
             if (++_slowTicks % 2400 == 0) // ~hourly
             {
                 bool a = _store.Prune(_cfg.KeepDays), b = _rec == null && _videos.Prune(_cfg.VideoKeepDays);
@@ -487,6 +490,8 @@ namespace Shade
             SystemEvents.DisplaySettingsChanged -= OnDisplayChanged;
             SystemEvents.UserPreferenceChanged -= OnPrefChanged;
             Native.UnregisterHotKey(Handle, 1);
+            Native.UnregisterHotKey(Handle, 2);
+            Native.UnregisterHotKey(Handle, 3);
             _hook?.Dispose();
             if (_hiRes) Native.timeEndPeriod(1);
             if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }

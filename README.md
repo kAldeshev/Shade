@@ -4,7 +4,7 @@
 
 A thin bar on the edge of the screen. Hover it (or press **Alt + AltGr**) and it opens a
 small panel with screenshots (and the text in them), screen recording, frequently used text,
-notes with reminders, timers and a color picker.
+notes with reminders, timers, a pomodoro timer, water tracking and a color picker.
 
 - tiny: the exe is about 200 KB; it uses about 20–25 MB of RAM and no CPU while idle
 - needs nothing extra: .NET Framework 4.8 is built into Windows 10/11
@@ -33,8 +33,10 @@ in `Videos\Shade` are kept.
 | Q | Often in use | rows you can add, edit and copy with one click |
 | W | Notes | type a line and press Enter to add a note; click — edit, **−** — delete, drag — reorder |
 | E | Timers | timers, reminders at a date and time, alert sound |
+| T | Pomodoro | focus and breaks in a loop (25 / 5, a long 15-minute break after every 4 focuses); today's count |
+| V | Water | daily goal, glass size, reminders to drink; the “How much did you drink?” card — **AltGr + V** |
 | C | Colors | pick any pixel on screen; the HEX code goes to the clipboard |
-| G | Settings | four sections — *Expanded bar* (scale, width, height), *Collapsed bar* (hide it, length, thickness), *Screenshots & recording* (result card, how long to keep files), *Keyboard shortcuts* (open the bar, screenshot, section letters) — plus position, language, date auto-detect, autostart, updates |
+| G | Settings | four sections — *Expanded bar* (scale, width, height), *Collapsed bar* (hide it, length, thickness), *Screenshots & recording* (result card, how long to keep files), *Keyboard shortcuts* (open the bar, screenshot, water, section letters) — plus position, language, date auto-detect, autostart, updates |
 
 Section letters follow the physical key, so they work in any keyboard layout. Change them in Settings → Keyboard shortcuts:
 click a section and press a letter (if another section has it, they swap; Backspace restores the default).
@@ -51,6 +53,9 @@ click a section and press a letter (if another section has it, they swap; Backsp
 | F2 | edit the selected row or note |
 | A / S | record an area / the screen (Recording) |
 | A | add a row (Often in use) |
+| Space / S / Delete | start or pause / skip the phase / reset (Pomodoro) |
+| Enter / 1 / Delete | a glass / half a glass / remove the last one (Water) |
+| **AltGr + V** | the “How much did you drink?” card from any window: 1 — skipped, 2 — half, 3 — a full glass |
 | Esc | finish editing, then close |
 
 ## Screenshots
@@ -103,6 +108,29 @@ A date or time such as `tomorrow 9 call Anna` makes a reminder that also appears
 Notes and reminders are linked both ways. Use the arrow keys to move between the input field, the presets,
 the sounds and the list.
 
+## Pomodoro
+
+The classic rhythm, as in Pomofocus, Session and Be Focused: 25 minutes of focus, a 5-minute break, and a long
+15-minute break after every four focuses. Change the lengths right in the section. The ring shows the time left,
+the dots show the focuses done in this set. While a pomodoro runs, the bar on the edge fills — warm for focus,
+green for a break.
+
+When a phase ends, the alert sound chosen in Timers plays and a card appears. *Next phase starts*:
+**By hand** — every phase waits for your click; **Breaks** — breaks start by themselves, focus waits for you;
+**All** — focus and breaks follow each other. Delete resets the current phase; pressed again, the whole set.
+The timer keeps going even if Shade is closed: the end time is saved.
+
+## Water
+
+Set your daily goal and the size of your glass; the number of glasses follows (change it and the goal follows).
+A reminder comes every 30 minutes to 2 hours during the hours you choose (9:00–21:00 by default), only while the
+goal isn't reached, counting from your last glass.
+
+The reminder is a card with three glasses: **empty** (skipped), **half** and **full**. Click the one you drank
+and Shade records it. The same card opens any time with **AltGr + V** (change it in Settings → Keyboard
+shortcuts; Backspace brings back AltGr + V, Delete turns it off). Today's glasses are listed in the section;
+remove a wrong one with its ×.
+
 ## The bar on the edge
 
 Settings → *Collapsed bar* sets the length (40–300 px) and thickness (3–12 px) of the strip, with a
@@ -129,7 +157,7 @@ only open the release page.
 
 | What | Where |
 | --- | --- |
-| settings, notes, screenshots | `%LOCALAPPDATA%\Shade` (`settings.ini`, `notes.txt`, `Shots\`, `VideoThumbs\`) |
+| settings, notes, water, screenshots | `%LOCALAPPDATA%\Shade` (`settings.ini`, `notes.txt`, `water.txt`, `Shots\`, `VideoThumbs\`) |
 | recordings | `Videos\Shade` |
 
 ## Build

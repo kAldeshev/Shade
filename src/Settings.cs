@@ -40,9 +40,9 @@ namespace Shade
         public List<FieldItem> Items = DefaultItems();
         public List<string> Colors = new List<string>();
         public List<TimerItem> Timers = new List<TimerItem>();
-        /// <summary>Letters of the sections, in page order: Screenshots, Recording, Often, Notes, Timers, Colors, Settings.</summary>
+        /// <summary>Letters of the sections, in page order: Screenshots, Recording, Often, Notes, Timers, Pomodoro, Water, Colors, Settings.</summary>
         public string PageKeys = DefaultPageKeys;
-        public const string DefaultPageKeys = "FRQWECG";
+        public const string DefaultPageKeys = "FRQWETVCG";
         /// <summary>Letters the sections use for actions (pin, add, area, full screen, text, reminder); never a section key.</summary>
         public const string ActionKeys = "APSXY";
         public static bool ValidPageKeys(string k)
@@ -52,10 +52,35 @@ namespace Shade
                 if (k[i] < 'A' || k[i] > 'Z' || ActionKeys.IndexOf(k[i]) >= 0 || k.IndexOf(k[i]) != i) return false;
             return true;
         }
+        // Pomodoro: lengths in minutes; Auto 0 — by hand, 1 — breaks start by themselves, 2 — everything does
+        public int PomoFocus = 25, PomoShort = 5, PomoLong = 15, PomoAuto = 1;
+        public string PomoState = "", PomoDay = "";   // saved run state and today's count (see Pomodoro)
+        // Water: daily goal and glass in ml; reminder every N minutes (0 — off) between From and To o'clock
+        public int WaterGoal = 2000, WaterGlass = 250, WaterEvery = 60, WaterFrom = 9, WaterTo = 21;
+        public int WaterMods = 16, WaterVk = 0x56;    // AltGr + V (mods bit 16 = AltGr); WaterVk 0 → no shortcut
         public int NoteRemind = 1;            // reminders from note dates: 0 auto, 1 ask, 2 off
         public int TimerSound = 1;            // Sounds index, 0 = off
         public bool RecSys = true, RecMic;    // recording: system sound / microphone
         public int VideoKeepDays = 30;        // 0 → keep forever
+
+        public const int MinGlass = 100, MaxGlass = 600, MinGoal = 500, MaxGoal = 5000;
+
+        /// <summary>Before 1.0.7 there were 7 sections; Pomodoro and Water come after Timers and get T / V (or the first free letter).</summary>
+        static string MigratePageKeys(string k)
+        {
+            if (k == null || k.Length != 7) return k;
+            string head = k.Substring(0, 5), tail = k.Substring(5);
+            var add = new StringBuilder();
+            foreach (char want in "TV")
+            {
+                char c = want;
+                if (k.IndexOf(c) >= 0 || add.ToString().IndexOf(c) >= 0)
+                    for (c = 'A'; c <= 'Z'; c++)
+                        if (k.IndexOf(c) < 0 && add.ToString().IndexOf(c) < 0 && ActionKeys.IndexOf(c) < 0) break;
+                add.Append(c);
+            }
+            return head + add + tail;
+        }
 
         public const double MinScale = 0.1, MaxScale = 1.3;
         public const int MinPW = 700, MaxPW = 1400, MinPH = 360, MaxPH = 900;
@@ -147,7 +172,20 @@ namespace Shade
                             break;
                         }
                         case "noteremind": int.TryParse(v, out s.NoteRemind); break;
-                        case "pagekeys": if (ValidPageKeys(v.Trim().ToUpperInvariant())) s.PageKeys = v.Trim().ToUpperInvariant(); break;
+                        case "pagekeys": { string pk = MigratePageKeys(v.Trim().ToUpperInvariant()); if (ValidPageKeys(pk)) s.PageKeys = pk; break; }
+                        case "pomofocus": int.TryParse(v, out s.PomoFocus); break;
+                        case "pomoshort": int.TryParse(v, out s.PomoShort); break;
+                        case "pomolong": int.TryParse(v, out s.PomoLong); break;
+                        case "pomoauto": int.TryParse(v, out s.PomoAuto); break;
+                        case "pomostate": s.PomoState = v; break;
+                        case "pomoday": s.PomoDay = v; break;
+                        case "watergoal": int.TryParse(v, out s.WaterGoal); break;
+                        case "waterglass": int.TryParse(v, out s.WaterGlass); break;
+                        case "waterevery": int.TryParse(v, out s.WaterEvery); break;
+                        case "waterfrom": int.TryParse(v, out s.WaterFrom); break;
+                        case "waterto": int.TryParse(v, out s.WaterTo); break;
+                        case "watermods": int.TryParse(v, out s.WaterMods); break;
+                        case "watervk": int.TryParse(v, out s.WaterVk); break;
                         case "timersound": int.TryParse(v, out s.TimerSound); break;
                         case "recsys": s.RecSys = v == "1"; break;
                         case "recmic": s.RecMic = v == "1"; break;
@@ -167,6 +205,15 @@ namespace Shade
             if (s.NoteRemind < 0 || s.NoteRemind > 2) s.NoteRemind = 1;
             if (s.TimerSound < 0 || s.TimerSound >= Sounds.Count) s.TimerSound = 1;
             if (s.VideoKeepDays < 0) s.VideoKeepDays = 30;
+            if (s.PomoFocus < 5 || s.PomoFocus > 90) s.PomoFocus = 25;
+            if (s.PomoShort < 1 || s.PomoShort > 30) s.PomoShort = 5;
+            if (s.PomoLong < 5 || s.PomoLong > 60) s.PomoLong = 15;
+            if (s.PomoAuto < 0 || s.PomoAuto > 2) s.PomoAuto = 1;
+            if (s.WaterGlass < MinGlass || s.WaterGlass > MaxGlass) s.WaterGlass = 250;
+            if (s.WaterGoal < MinGoal || s.WaterGoal > MaxGoal) s.WaterGoal = 2000;
+            if (s.WaterEvery < 0 || s.WaterEvery > 240) s.WaterEvery = 60;
+            if (s.WaterFrom < 0 || s.WaterFrom > 23) s.WaterFrom = 9;
+            if (s.WaterTo < 1 || s.WaterTo > 24 || s.WaterTo <= s.WaterFrom) { s.WaterFrom = 9; s.WaterTo = 21; }
             return s;
         }
 
@@ -207,6 +254,19 @@ namespace Shade
                 sb.Append("recsys=").AppendLine(RecSys ? "1" : "0");
                 sb.Append("recmic=").AppendLine(RecMic ? "1" : "0");
                 sb.Append("videokeep=").AppendLine(VideoKeepDays.ToString());
+                sb.Append("pomofocus=").AppendLine(PomoFocus.ToString());
+                sb.Append("pomoshort=").AppendLine(PomoShort.ToString());
+                sb.Append("pomolong=").AppendLine(PomoLong.ToString());
+                sb.Append("pomoauto=").AppendLine(PomoAuto.ToString());
+                sb.Append("pomostate=").AppendLine(Clean(PomoState));
+                sb.Append("pomoday=").AppendLine(Clean(PomoDay));
+                sb.Append("watergoal=").AppendLine(WaterGoal.ToString());
+                sb.Append("waterglass=").AppendLine(WaterGlass.ToString());
+                sb.Append("waterevery=").AppendLine(WaterEvery.ToString());
+                sb.Append("waterfrom=").AppendLine(WaterFrom.ToString());
+                sb.Append("waterto=").AppendLine(WaterTo.ToString());
+                sb.Append("watermods=").AppendLine(WaterMods.ToString());
+                sb.Append("watervk=").AppendLine(WaterVk.ToString());
                 File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
             }
             catch { }
@@ -224,10 +284,12 @@ namespace Shade
 
         public string HotkeyText() => HotVk == 0 ? "AltGr" : KeyText(HotMods, HotVk);
         public string OpenKeyText() => OpenVk == 0 ? "Alt + AltGr" : KeyText(OpenMods, OpenVk);
+        public string WaterKeyText() => WaterVk == 0 ? L("Off", "Выкл.") : KeyText(WaterMods, WaterVk);
 
-        static string KeyText(int mods, int vk)
+        public static string KeyText(int mods, int vk)
         {
             var sb = new StringBuilder();
+            if ((mods & 16) != 0) sb.Append("AltGr + ");
             if ((mods & 8) != 0) sb.Append("Win + ");
             if ((mods & 2) != 0) sb.Append("Ctrl + ");
             if ((mods & 1) != 0) sb.Append("Alt + ");
