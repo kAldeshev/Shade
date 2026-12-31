@@ -27,6 +27,18 @@ namespace Shade
         /// <summary>Key that, pressed with AltGr held, raises <see cref="Combo"/>; 0 — none.</summary>
         public int ComboVk;
         bool _eatUp;
+        long _downSeen;   // the last AltGr key-down; Windows repeats it while the key is held
+
+        /// <summary>
+        /// The release of AltGr can happen where the hook doesn't see it (a UAC prompt, the lock screen). Then _down is
+        /// a leftover: the system says the key is up, or it stopped repeating long ago.
+        /// </summary>
+        void DropStaleAltGr(long now)
+        {
+            if (!_down || (now - _downSeen < 5000 && Native.GetAsyncKeyState(VK_RMENU) < 0)) return;
+            _down = false;
+            _hold.Stop();
+        }
 
         // Test mode (SHADE_DEBUG=1) also accepts synthesized keys, so scripted demos can press AltGr.
         // Our own masking key (0xE8) is always ignored.
@@ -62,6 +74,7 @@ namespace Shade
                 if (!injected || (AcceptInjected && k.vkCode != 0xE8))
                 {
                     long now = _sw.ElapsedMilliseconds;
+                    if (!up) DropStaleAltGr(now);
                     if (k.vkCode == VK_LMENU)
                     {
                         if (!up)
@@ -78,6 +91,7 @@ namespace Shade
                     {
                         if (!up)
                         {
+                            _downSeen = now;
                             if (!_down)
                             {
                                 _down = true; _other = false; _fired = false; _downAt = now;

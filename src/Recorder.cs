@@ -210,11 +210,16 @@ namespace Shade
         public void Start() { _client.Start(); _started = true; }
 
         /// <summary>Drains everything the device has buffered into the converter.</summary>
-        public unsafe void Read(Resampler r)
+        /// <returns>False once the device is gone (unplugged, switched off, the audio service stopped).</returns>
+        public unsafe bool Read(Resampler r)
         {
-            while (_cap.GetNextPacketSize(out int n) >= 0 && n > 0)
+            while (true)
             {
-                if (_cap.GetBuffer(out IntPtr data, out int frames, out int flags, out _, out _) < 0) return;
+                int hr = _cap.GetNextPacketSize(out int n);
+                if (hr < 0) return !Gone(hr);
+                if (n <= 0) return true;
+                hr = _cap.GetBuffer(out IntPtr data, out int frames, out int flags, out _, out _);
+                if (hr < 0) return !Gone(hr);
                 bool silent = (flags & 2) != 0;
                 int ch = Channels;
                 byte* p = (byte*)data;
@@ -234,6 +239,9 @@ namespace Shade
                 _cap.ReleaseBuffer(frames);
             }
         }
+
+        // AUDCLNT_E_DEVICE_INVALIDATED, _SERVICE_NOT_RUNNING, _RESOURCES_INVALIDATED; other errors pass by themselves
+        static bool Gone(int hr) => hr == unchecked((int)0x88890004) || hr == unchecked((int)0x88890010) || hr == unchecked((int)0x88890026);
 
         unsafe float Sample(byte* p)
         {
@@ -309,7 +317,14 @@ namespace Shade
         public TimeSpan Duration { get; private set; }
         public Bitmap Thumb { get; private set; }
         public event Action<Recorder> Finished;   // raised on a worker thread
+        /// <summary>The device failed during the recording; its track goes on with silence.</summary>
+        public bool SysLost { get; private set; }
+        public bool MicLost { get; private set; }
+        public event Action<Recorder> AudioLost;  // raised on a worker thread
         public event Action<Recorder> Started;    // raised on a worker thread
+
+        /// <summary>true — the speakers, false — the microphone; tests put a failing device here.</summary>
+        public static Func<bool, AudioCap> OpenAudio = AudioCap.Open;
 
         const int Fps = 30;
         volatile bool _stop;
@@ -353,8 +368,8 @@ namespace Shade
                 mfUp = true;
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path));
 
-                if (WantSys) sys = AudioCap.Open(true);
-                if (WantMic) mic = AudioCap.Open(false);
+                if (WantSys) sys = OpenAudio(true);
+                if (WantMic) mic = OpenAudio(false);
                 HasSys = sys != null; HasMic = mic != null;
 
                 MF.Check(MF.MFCreateAttributes(out var attr, 2));
@@ -485,25 +500,50 @@ namespace Shade
 
         void AudioLoop(AudioCap cap, int stream)
         {
-            try
+            var r = new Resampler(cap.Rate);
+            const int slack = Resampler.Out / 20; // 50 ms
+            bool alive = true;
+            int fails = 0;
+            try { cap.Start(); } catch { alive = false; Lost(cap); }
+            while (true)
             {
-                var r = new Resampler(cap.Rate);
-                cap.Start();
-                const int slack = Resampler.Out / 20; // 50 ms
-                while (true)
+                bool last = _stop;
+                if (!last) Thread.Sleep(10);
+                r.Frames = 0;
+                if (alive)
                 {
-                    bool last = _stop;
-                    if (!last) Thread.Sleep(10);
-                    r.Frames = 0;
-                    cap.Read(r);
+                    try { alive = cap.Read(r); } catch { alive = false; }
+                    if (!alive) Lost(cap);
+                }
+                // A sound failure never costs the video. The track itself has to go on, with silence:
+                // the MP4 writer holds the picture back while it waits for a track that stopped.
+                try
+                {
                     long expected = (long)(_clock.Elapsed.TotalSeconds * Resampler.Out);
                     // keep the track aligned with the video clock: fill gaps (start-up, loopback silence) with silence
                     if (_written[stream] + r.Frames < expected - slack) WriteSilence(stream, expected - r.Frames - _written[stream]);
                     if (r.Frames > 0) WriteAudio(stream, r.Data, r.Frames);
-                    if (last) break;
+                    fails = 0;
                 }
+                catch
+                {
+                    // what wasn't written is filled with silence next time round
+                    Lost(cap);
+                    if (++fails >= 100)
+                    {
+                        try { lock (_lock) _w.NotifyEndOfSegment(stream); } catch { }
+                        return;
+                    }
+                }
+                if (last) break;
             }
-            catch (Exception e) { if (Error == null) Error = e; }
+        }
+
+        void Lost(AudioCap cap)
+        {
+            if (cap.Loopback ? SysLost : MicLost) return;
+            if (cap.Loopback) SysLost = true; else MicLost = true;
+            AudioLost?.Invoke(this);
         }
 
         void WriteSilence(int stream, long frames)
@@ -610,11 +650,18 @@ namespace Shade
 
         public static string NewPath() => System.IO.Path.Combine(Dir, "Shade_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".mp4");
 
+        /// <summary>The time in a name Shade gave ("Shade_yyyyMMdd_HHmmss"); false for a file the user renamed.</summary>
+        static bool NameTime(string path, out DateTime t)
+        {
+            t = default;
+            string n = System.IO.Path.GetFileNameWithoutExtension(path);
+            return n.StartsWith("Shade_", StringComparison.Ordinal) && DateTime.TryParseExact(n.Substring(6), "yyyyMMdd_HHmmss",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out t);
+        }
+
         static DateTime TimeOf(string path)
         {
-            string n = System.IO.Path.GetFileNameWithoutExtension(path);
-            if (n.StartsWith("Shade_") && DateTime.TryParseExact(n.Substring(6), "yyyyMMdd_HHmmss",
-                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var t)) return t;
+            if (NameTime(path, out var t)) return t;
             try { return File.GetCreationTime(path); } catch { return DateTime.Now; }
         }
 
@@ -663,6 +710,10 @@ namespace Shade
             Load();
         }
 
+        /// <summary>How an old recording is deleted; tests put their own here.</summary>
+        public static Func<string, bool> Discard = Native.Recycle;
+
+        /// <summary>Moves recordings older than that many days (0 = keep) to the Recycle Bin; renamed files are left alone.</summary>
         public bool Prune(int days)
         {
             if (days <= 0) return false;
@@ -673,14 +724,14 @@ namespace Shade
                 var limit = DateTime.Now.AddDays(-days);
                 foreach (var f in Directory.GetFiles(Dir, "Shade_*.mp4"))
                 {
-                    if (TimeOf(f) >= limit) continue;
+                    if (!NameTime(f, out var t) || t >= limit) continue;
                     try
                     {
-                        File.Delete(f);
+                        if (!Discard(f)) continue;
+                        any = true;
                         string name = System.IO.Path.GetFileNameWithoutExtension(f);
                         File.Delete(System.IO.Path.Combine(ThumbDir, name + ".png"));
                         File.Delete(System.IO.Path.Combine(ThumbDir, name + ".txt"));
-                        any = true;
                     }
                     catch { }
                 }

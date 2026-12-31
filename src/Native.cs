@@ -111,6 +111,26 @@ namespace Shade
             return 1f;
         }
 
+        [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vk);
+
+        // Packed only in 32-bit Windows headers; Shade is a 32-bit process.
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 1)]
+        struct SHFILEOPSTRUCT
+        {
+            public IntPtr hwnd; public int func; public string from, to; public ushort flags;
+            public int aborted; public IntPtr maps; public string title;
+        }
+        [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperationW(ref SHFILEOPSTRUCT op);
+
+        /// <summary>Moves a file to the Recycle Bin without any questions. False if it is still there.</summary>
+        public static bool Recycle(string path)
+        {
+            if (IntPtr.Size != 4) return false;
+            // FO_DELETE; ALLOWUNDO, NOCONFIRMATION, SILENT, NOERRORUI. The list of files ends with an empty one.
+            var op = new SHFILEOPSTRUCT { func = 3, from = path + "\0", flags = 0x40 | 0x10 | 0x4 | 0x400 };
+            return SHFileOperationW(ref op) == 0 && op.aborted == 0 && !System.IO.File.Exists(path);
+        }
+
         public static bool ReducedMotion()
         {
             try { return SystemParametersInfo(0x1042, 0, out bool on, 0) && !on; } catch { return false; }

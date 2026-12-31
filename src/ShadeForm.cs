@@ -90,9 +90,9 @@ namespace Shade
         {
             base.OnLoad(e);
             _store.Load();
-            _store.Prune(_cfg.KeepDays);
+            if (!_cfg.Unread) _store.Prune(_cfg.KeepDays);
             _videos.Load();
-            _videos.Prune(_cfg.VideoKeepDays);
+            if (!_cfg.Unread) _videos.Prune(_cfg.VideoKeepDays);
             SyncNoteReminders();
             Relayout();
             ApplyHotkey();
@@ -104,6 +104,7 @@ namespace Shade
             if (_cfg.Timers.Count > 0) { _sec.Start(); CheckTimers(); }
             Native.TrimMemory();
             TrimSoon();
+            if (_cfg.Unread || NoteStore.Unread || _water.Unread) After(1000, ShowUnread);
             After(20000, () => { Updater.CleanTemp(); AutoCheckUpdate(); });
         }
 
@@ -325,14 +326,36 @@ namespace Shade
             }
         }
 
+        /// <summary>Another program held a data file while Shade started.</summary>
+        void ShowUnread()
+        {
+            if (_cfg.Unread)
+                new CardToast(_wa, _d, L("Couldn't read the settings", "Не удалось прочитать настройки"),
+                    L("Changes won't be saved — restart Shade", "Изменения не сохранятся — перезапустите Shade"), sticky: true,
+                    buttons: new[] { new CardToast.Btn("OK", null, true) }).Show();
+            if (NoteStore.Unread || _water.Unread)
+                new CardToast(_wa, _d, NoteStore.Unread ? L("Couldn't read the notes", "Не удалось прочитать заметки") : L("Couldn't read the water log", "Не удалось прочитать журнал воды"),
+                    L("The file is busy — Shade keeps trying", "Файл занят — Shade повторит попытку"), lifeMs: 8000).Show();
+        }
+
+        /// <summary>Notes or water that couldn't be read at start: try again.</summary>
+        void ReadLate()
+        {
+            bool any = false;
+            if (NoteStore.Unread) { SaveNotes(); if (!NoteStore.Unread) { SyncNoteReminders(); any = true; } }
+            if (_water.Unread) { _water.Save(); any |= !_water.Unread; }
+            if (any) Kick();
+        }
+
         int _slowTicks;
         void SlowTick()
         {
             CheckFullscreen();
+            if (NoteStore.Unread || _water.Unread) ReadLate();
             CheckWater();
             if (++_slowTicks % 2400 == 0) // ~hourly
             {
-                bool a = _store.Prune(_cfg.KeepDays), b = _rec == null && _videos.Prune(_cfg.VideoKeepDays);
+                bool a = !_cfg.Unread && _store.Prune(_cfg.KeepDays), b = !_cfg.Unread && _rec == null && _videos.Prune(_cfg.VideoKeepDays);
                 if (a || b) Render();
                 AutoCheckUpdate();
             }

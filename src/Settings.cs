@@ -61,7 +61,7 @@ namespace Shade
         public int NoteRemind = 1;            // reminders from note dates: 0 auto, 1 ask, 2 off
         public int TimerSound = 1;            // Sounds index, 0 = off
         public bool RecSys = true, RecMic;    // recording: system sound / microphone
-        public int VideoKeepDays = 30;        // 0 → keep forever
+        public int VideoKeepDays = 0;         // 0 → keep forever
 
         public const int MinGlass = 100, MaxGlass = 600, MinGoal = 500, MaxGoal = 5000;
 
@@ -113,87 +113,21 @@ namespace Shade
         static string FilePath => Path.Combine(Dir, "settings.ini");
         static string NotePath => Path.Combine(Dir, "note.txt");
 
+        /// <summary>
+        /// settings.ini couldn't be read: these are the previous settings or the defaults. They are never saved
+        /// over the real ones, and nothing may be deleted by their "keep" periods.
+        /// </summary>
+        public bool Unread { get; private set; }
+
         public static Settings Load()
         {
             var s = new Settings();
-            try
-            {
-                if (!File.Exists(FilePath)) return s;
-                var inv = CultureInfo.InvariantCulture;
-                bool itemsSeen = false;
-                foreach (var line in File.ReadAllLines(FilePath, Encoding.UTF8))
-                {
-                    int k = line.IndexOf('=');
-                    if (k <= 0) continue;
-                    string key = line.Substring(0, k).Trim(), v = line.Substring(k + 1);
-                    switch (key)
-                    {
-                        case "scale": double.TryParse(v, NumberStyles.Float, inv, out s.Scale); break;
-                        case "panelw": int.TryParse(v, out s.PanelW); break;
-                        case "panelh": int.TryParse(v, out s.PanelH); break;
-                        case "barlen": int.TryParse(v, out s.BarLen); break;
-                        case "barthick": int.TryParse(v, out s.BarThick); break;
-                        case "edge": int.TryParse(v, out s.Edge); break;
-                        case "monitor": s.Monitor = v; break;
-                        case "pos": double.TryParse(v, NumberStyles.Float, inv, out s.Pos); break;
-                        case "lang": s.Lang = v == "ru" ? "ru" : "en"; break;
-                        case "hotmods": int.TryParse(v, out s.HotMods); break;
-                        case "hotvk": int.TryParse(v, out s.HotVk); break;
-                        case "openmods": int.TryParse(v, out s.OpenMods); break;
-                        case "openvk": int.TryParse(v, out s.OpenVk); break;
-                        case "showresult": s.ShowResult = v == "1"; break;
-                        case "hidebar": s.HideBar = v == "1"; break;
-                        case "autoupdate": s.AutoUpdate = v == "1"; break;
-                        case "updatechecked": long.TryParse(v, out s.UpdateChecked); break;
-                        case "keepdays": int.TryParse(v, out s.KeepDays); break;
-                        case "item":
-                        {
-                            if (!itemsSeen) { s.Items.Clear(); itemsSeen = true; }
-                            int sep = v.IndexOf('\u001F');
-                            s.Items.Add(sep < 0 ? new FieldItem { Label = v } : new FieldItem { Label = v.Substring(0, sep), Value = v.Substring(sep + 1) });
-                            break;
-                        }
-                        case "noitems": if (!itemsSeen) { s.Items.Clear(); itemsSeen = true; } break;
-                        // v1.0 format
-                        case "field0": case "field1": case "field2": case "field3":
-                            if (!itemsSeen) s.Items[key[5] - '0'].Value = v;
-                            break;
-                        case "color": if (v.Length == 7 && v[0] == '#') s.Colors.Add(v); break;
-                        case "timer":
-                        {
-                            var p = v.Split(new[] { '|' }, 5);
-                            if (p.Length >= 3 && long.TryParse(p[0], out long a) && long.TryParse(p[1], out long b))
-                            {
-                                if (p.Length == 5 && int.TryParse(p[2], out int kind))
-                                    s.Timers.Add(new TimerItem { Start = new DateTime(a), End = new DateTime(b), Kind = kind, NoteId = p[3].Length > 0 ? p[3] : null, Label = p[4] });
-                                else
-                                    s.Timers.Add(new TimerItem { Start = new DateTime(a), End = new DateTime(b), Label = v.Split(new[] { '|' }, 3)[2] });
-                            }
-                            break;
-                        }
-                        case "noteremind": int.TryParse(v, out s.NoteRemind); break;
-                        case "pagekeys": { string pk = MigratePageKeys(v.Trim().ToUpperInvariant()); if (ValidPageKeys(pk)) s.PageKeys = pk; break; }
-                        case "pomofocus": int.TryParse(v, out s.PomoFocus); break;
-                        case "pomoshort": int.TryParse(v, out s.PomoShort); break;
-                        case "pomolong": int.TryParse(v, out s.PomoLong); break;
-                        case "pomoauto": int.TryParse(v, out s.PomoAuto); break;
-                        case "pomostate": s.PomoState = v; break;
-                        case "pomoday": s.PomoDay = v; break;
-                        case "watergoal": int.TryParse(v, out s.WaterGoal); break;
-                        case "waterglass": int.TryParse(v, out s.WaterGlass); break;
-                        case "waterevery": int.TryParse(v, out s.WaterEvery); break;
-                        case "waterfrom": int.TryParse(v, out s.WaterFrom); break;
-                        case "waterto": int.TryParse(v, out s.WaterTo); break;
-                        case "watermods": int.TryParse(v, out s.WaterMods); break;
-                        case "watervk": int.TryParse(v, out s.WaterVk); break;
-                        case "timersound": int.TryParse(v, out s.TimerSound); break;
-                        case "recsys": s.RecSys = v == "1"; break;
-                        case "recmic": s.RecMic = v == "1"; break;
-                        case "videokeep": int.TryParse(v, out s.VideoKeepDays); break;
-                    }
-                }
-            }
-            catch { }
+            var lines = DataFile.Read(FilePath);
+            if (lines == null) { s.Unread = true; lines = DataFile.ReadBackup(FilePath) ?? new string[0]; }
+            bool itemsSeen = false, damaged = false;
+            foreach (var line in lines)
+                try { s.ReadLine(line, ref itemsSeen); } catch { damaged = true; }   // one bad line doesn't stop the rest
+            if (damaged && !s.Unread) DataFile.KeepDamaged(FilePath);
             if (s.Scale < MinScale || s.Scale > MaxScale) s.Scale = 1.0;
             if (s.PanelW < MinPW || s.PanelW > MaxPW) s.PanelW = 740;
             if (s.PanelH < MinPH || s.PanelH > MaxPH) s.PanelH = 400;
@@ -204,7 +138,7 @@ namespace Shade
             if (s.KeepDays < 0) s.KeepDays = 0;
             if (s.NoteRemind < 0 || s.NoteRemind > 2) s.NoteRemind = 1;
             if (s.TimerSound < 0 || s.TimerSound >= Sounds.Count) s.TimerSound = 1;
-            if (s.VideoKeepDays < 0) s.VideoKeepDays = 30;
+            if (s.VideoKeepDays < 0) s.VideoKeepDays = 0;
             if (s.PomoFocus < 5 || s.PomoFocus > 90) s.PomoFocus = 25;
             if (s.PomoShort < 1 || s.PomoShort > 30) s.PomoShort = 5;
             if (s.PomoLong < 5 || s.PomoLong > 60) s.PomoLong = 15;
@@ -217,13 +151,86 @@ namespace Shade
             return s;
         }
 
+        void ReadLine(string line, ref bool itemsSeen)
+        {
+            var inv = CultureInfo.InvariantCulture;
+            int k = line.IndexOf('=');
+            if (k <= 0) return;
+            string key = line.Substring(0, k).Trim(), v = line.Substring(k + 1);
+            switch (key)
+            {
+                case "scale": double.TryParse(v, NumberStyles.Float, inv, out Scale); break;
+                case "panelw": int.TryParse(v, out PanelW); break;
+                case "panelh": int.TryParse(v, out PanelH); break;
+                case "barlen": int.TryParse(v, out BarLen); break;
+                case "barthick": int.TryParse(v, out BarThick); break;
+                case "edge": int.TryParse(v, out Edge); break;
+                case "monitor": Monitor = v; break;
+                case "pos": double.TryParse(v, NumberStyles.Float, inv, out Pos); break;
+                case "lang": Lang = v == "ru" ? "ru" : "en"; break;
+                case "hotmods": int.TryParse(v, out HotMods); break;
+                case "hotvk": int.TryParse(v, out HotVk); break;
+                case "openmods": int.TryParse(v, out OpenMods); break;
+                case "openvk": int.TryParse(v, out OpenVk); break;
+                case "showresult": ShowResult = v == "1"; break;
+                case "hidebar": HideBar = v == "1"; break;
+                case "autoupdate": AutoUpdate = v == "1"; break;
+                case "updatechecked": long.TryParse(v, out UpdateChecked); break;
+                case "keepdays": int.TryParse(v, out KeepDays); break;
+                case "item":
+                {
+                    if (!itemsSeen) { Items.Clear(); itemsSeen = true; }
+                    int sep = v.IndexOf('\u001F');
+                    Items.Add(sep < 0 ? new FieldItem { Label = v } : new FieldItem { Label = v.Substring(0, sep), Value = v.Substring(sep + 1) });
+                    break;
+                }
+                case "noitems": if (!itemsSeen) { Items.Clear(); itemsSeen = true; } break;
+                // v1.0 format
+                case "field0": case "field1": case "field2": case "field3":
+                    if (!itemsSeen) Items[key[5] - '0'].Value = v;
+                    break;
+                case "color": if (v.Length == 7 && v[0] == '#') Colors.Add(v); break;
+                case "timer":
+                {
+                    var p = v.Split(new[] { '|' }, 5);
+                    if (p.Length >= 3 && long.TryParse(p[0], out long a) && long.TryParse(p[1], out long b))
+                    {
+                        if (p.Length == 5 && int.TryParse(p[2], out int kind))
+                            Timers.Add(new TimerItem { Start = new DateTime(a), End = new DateTime(b), Kind = kind, NoteId = p[3].Length > 0 ? p[3] : null, Label = p[4] });
+                        else
+                            Timers.Add(new TimerItem { Start = new DateTime(a), End = new DateTime(b), Label = v.Split(new[] { '|' }, 3)[2] });
+                    }
+                    break;
+                }
+                case "noteremind": int.TryParse(v, out NoteRemind); break;
+                case "pagekeys": { string pk = MigratePageKeys(v.Trim().ToUpperInvariant()); if (ValidPageKeys(pk)) PageKeys = pk; break; }
+                case "pomofocus": int.TryParse(v, out PomoFocus); break;
+                case "pomoshort": int.TryParse(v, out PomoShort); break;
+                case "pomolong": int.TryParse(v, out PomoLong); break;
+                case "pomoauto": int.TryParse(v, out PomoAuto); break;
+                case "pomostate": PomoState = v; break;
+                case "pomoday": PomoDay = v; break;
+                case "watergoal": int.TryParse(v, out WaterGoal); break;
+                case "waterglass": int.TryParse(v, out WaterGlass); break;
+                case "waterevery": int.TryParse(v, out WaterEvery); break;
+                case "waterfrom": int.TryParse(v, out WaterFrom); break;
+                case "waterto": int.TryParse(v, out WaterTo); break;
+                case "watermods": int.TryParse(v, out WaterMods); break;
+                case "watervk": int.TryParse(v, out WaterVk); break;
+                case "timersound": int.TryParse(v, out TimerSound); break;
+                case "recsys": RecSys = v == "1"; break;
+                case "recmic": RecMic = v == "1"; break;
+                case "videokeep": int.TryParse(v, out VideoKeepDays); break;
+            }
+        }
+
         static string Clean(string s) => (s ?? "").Replace("\r", " ").Replace("\n", " ").Replace("\u001F", " ");
 
         public void Save()
         {
+            if (Unread) return;
             try
             {
-                Directory.CreateDirectory(Dir);
                 var inv = CultureInfo.InvariantCulture;
                 var sb = new StringBuilder();
                 sb.Append("scale=").AppendLine(Scale.ToString(inv));
@@ -267,7 +274,7 @@ namespace Shade
                 sb.Append("waterto=").AppendLine(WaterTo.ToString());
                 sb.Append("watermods=").AppendLine(WaterMods.ToString());
                 sb.Append("watervk=").AppendLine(WaterVk.ToString());
-                File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
+                DataFile.Write(FilePath, sb.ToString());
             }
             catch { }
         }

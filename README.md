@@ -90,7 +90,8 @@ and a Stop button. Neither the pill nor the frame appears in the video.
 
 Videos are saved to `Videos\Shade` as MP4 files: H.264 video, plus system sound and microphone as
 **separate AAC tracks**. Most players play only the first track; video editors show each track separately.
-Settings → Screenshots & recording → *Keep recordings* deletes old videos automatically (always / 1 / 7 / 30 days).
+Settings → Screenshots & recording → *Keep recordings* sets how long to keep videos: always (the default) or 1 / 7 / 30 days.
+Older ones go to the Recycle Bin; files you renamed are left alone.
 
 ## Notes and reminders
 
@@ -111,7 +112,7 @@ the sounds and the list.
 ## Pomodoro
 
 The classic rhythm, as in Pomofocus, Session and Be Focused: 25 minutes of focus, a 5-minute short break, and a long
-15-minute break after four breaks. Change the lengths right in the section (focus up to 60 minutes). The ring shows the time left,
+15-minute break after four focuses. Change the lengths right in the section (focus up to 60 minutes). The ring shows the time left,
 the dots show the focuses done in this set. While a pomodoro runs, the bar on the edge fills — warm for focus,
 green for a break.
 
@@ -170,7 +171,7 @@ is optional and builds the installer.
 build.cmd
 ```
 
-Output: `dist\Shade.exe` and `dist\Shade-Setup-<version>.exe`.
+Output: `dist\Shade.exe` and `dist\Shade-Setup-<version>.exe`. `test.cmd` runs the tests.
 
 ### Release signing
 

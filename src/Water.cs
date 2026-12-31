@@ -22,37 +22,44 @@ namespace Shade
         public readonly List<WaterSip> Sips = new List<WaterSip>();
         static string FilePath => Path.Combine(Settings.Dir, "water.txt");
 
+        /// <summary>water.txt couldn't be read; its lines join the log as soon as it can be (see <see cref="Save"/>).</summary>
+        public bool Unread { get; private set; }
+
         public static WaterLog Load()
         {
             var w = new WaterLog();
-            try
-            {
-                if (File.Exists(FilePath))
-                    foreach (var line in File.ReadAllLines(FilePath, Encoding.UTF8))
-                    {
-                        var p = line.Split('|');
-                        if (p.Length == 2 && long.TryParse(p[0], out long t) && int.TryParse(p[1], out int ml) && ml > 0 && ml <= 5000
-                            && t > DateTime.MinValue.Ticks && t < DateTime.MaxValue.Ticks)
-                            w.Sips.Add(new WaterSip { At = new DateTime(t), Ml = ml });
-                    }
-            }
-            catch { }
-            w.Sips.Sort((a, b) => a.At.CompareTo(b.At));
+            w.Unread = !w.Read(true);
             return w;
         }
 
-        public void Save()
+        bool Read(bool wait)
         {
-            try
+            var lines = DataFile.Read(FilePath, wait);
+            if (lines == null) return false;
+            foreach (var line in lines)
             {
-                var from = DateTime.Today.AddDays(-60);
-                Sips.RemoveAll(s => s.At < from);
-                var sb = new StringBuilder();
-                foreach (var s in Sips) sb.Append(s.At.Ticks.ToString(CultureInfo.InvariantCulture)).Append('|').AppendLine(s.Ml.ToString(CultureInfo.InvariantCulture));
-                Directory.CreateDirectory(Settings.Dir);
-                File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
+                var p = line.Split('|');
+                if (p.Length == 2 && long.TryParse(p[0], out long t) && int.TryParse(p[1], out int ml) && ml > 0 && ml <= 5000
+                    && t > DateTime.MinValue.Ticks && t < DateTime.MaxValue.Ticks)
+                    Sips.Add(new WaterSip { At = new DateTime(t), Ml = ml });
             }
-            catch { }
+            Sips.Sort((a, b) => a.At.CompareTo(b.At));
+            return true;
+        }
+
+        /// <summary>After a failed load nothing is written until the file can be read and its lines are added.</summary>
+        public bool Save()
+        {
+            if (Unread)
+            {
+                if (!Read(false)) return false;
+                Unread = false;
+            }
+            var from = DateTime.Today.AddDays(-60);
+            Sips.RemoveAll(s => s.At < from);
+            var sb = new StringBuilder();
+            foreach (var s in Sips) sb.Append(s.At.Ticks.ToString(CultureInfo.InvariantCulture)).Append('|').AppendLine(s.Ml.ToString(CultureInfo.InvariantCulture));
+            return DataFile.Write(FilePath, sb.ToString());
         }
 
         public List<WaterSip> Today()

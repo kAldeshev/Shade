@@ -255,7 +255,7 @@ namespace Shade
             float rx = CX + D + 40, rw = CX + CW - rx, y = 74;
             PomoRow(g, ref y, rx, rw, L("Focus", "Фокус"), null, "pf", FocusOpts, _cfg.PomoFocus, 40, v => SetPomoLen(PhFocus, v));
             PomoRow(g, ref y, rx, rw, L("Short break", "Короткий перерыв"), null, "ps", ShortOpts, _cfg.PomoShort, 40, v => SetPomoLen(PhShort, v));
-            PomoRow(g, ref y, rx, rw, L("Long break", "Длинный перерыв"), L("After 4 breaks", "После 4 перерывов"), "pl", LongOpts, _cfg.PomoLong, 40, v => SetPomoLen(PhLong, v));
+            PomoRow(g, ref y, rx, rw, L("Long break", "Длинный перерыв"), L("After 4 focuses", "После 4 фокусов"), "pl", LongOpts, _cfg.PomoLong, 40, v => SetPomoLen(PhLong, v));
             y += 6;
             Gfx.Text(g, L("Mode", "Режим"), F.Body, C(T.Text), new RectangleF(rx, y, rw, 22), F.Left);
             y += 24;

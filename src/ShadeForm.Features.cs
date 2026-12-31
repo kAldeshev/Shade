@@ -152,8 +152,7 @@ namespace Shade
             }
             catch
             {
-                int i = _store.Items.FindIndex(x => x.Path == path);
-                if (i >= 0) { _store.Remove(i); Kick(); }
+                ShotUnread(path);
                 return;
             }
 
@@ -221,7 +220,15 @@ namespace Shade
                     Clip.Image(img, bytes);
                 Flash("shot:" + i);
             }
-            catch { _store.Remove(i); Kick(); }
+            catch { ShotUnread(_store.Items[i].Path); }
+        }
+
+        /// <summary>A screenshot leaves the list only if its file is gone; any other failure may pass.</summary>
+        void ShotUnread(string path)
+        {
+            int i = _store.Items.FindIndex(x => x.Path == path);
+            if (!File.Exists(path)) { if (i >= 0) { _store.Remove(i); Kick(); } return; }
+            new CardToast(_wa, _d, L("Couldn't open the screenshot", "Не удалось открыть снимок"), L("Try again", "Попробуйте ещё раз")).Show();
         }
 
         void OpenShot(int i)
@@ -393,8 +400,10 @@ namespace Shade
             string text = _ned.Text.Trim();
             if (text.Length == 0) { string id = n.Id; _neId = null; DeleteNote(id); return; }
             if (text == n.Text) return;
+            // "tomorrow" was said on the day the note was written: an edit elsewhere in the text doesn't move the reminder
+            bool keep = n.When != default && (_cfg.NoteRemind == 2 || NaturalDate.SameDate(n.Text, text, DateTime.Now));
             n.Text = text;
-            ApplyNoteDate(n);
+            if (keep) UpdateNoteTimer(n); else ApplyNoteDate(n);
             SaveNotes();
         }
 
@@ -468,6 +477,7 @@ namespace Shade
         /// <summary>After loading: notes and timers agree about which reminders exist.</summary>
         void SyncNoteReminders()
         {
+            if (NoteStore.Unread) return;   // no notes to compare with yet
             var now = DateTime.Now;
             bool notesChanged = false, timersChanged = false;
             foreach (var n in _notes)
@@ -520,10 +530,6 @@ namespace Shade
 
         // ───────────────────────────── timers ─────────────────────────────
 
-        static readonly Regex ReDur = new Regex(
-            @"^(\d+(?:[.,]\d+)?)\s*(h|hr|hrs|hours?|ч|час|часа|часов|m|min|mins|minutes?|м|мин|минут|минуты|минута|s|sec|secs|seconds?|с|сек|секунд|секунды)?(?=\s|$)\s*(.*)$",
-            RegexOptions.Compiled | RegexOptions.IgnoreCase);
-
         /// <summary>
         /// "25 tea" / "1.5 h" / "через 20 минут" → timer (kind 0);
         /// "завтра в 9 позвонить" / "15:00 meeting" / "Dec 25" → reminder at a date (kind 1).
@@ -541,15 +547,7 @@ namespace Shade
                 kind = 1; when = h.When;
                 return true;
             }
-            var m = ReDur.Match(s);
-            if (!m.Success) return false;
-            double v = double.Parse(m.Groups[1].Value.Replace(',', '.'), System.Globalization.CultureInfo.InvariantCulture);
-            string u = m.Groups[2].Value.ToLowerInvariant();
-            if (u.StartsWith("h") || u.StartsWith("ч")) d = TimeSpan.FromHours(v);
-            else if (u.StartsWith("s") || u.StartsWith("с")) d = TimeSpan.FromSeconds(v);
-            else d = TimeSpan.FromMinutes(v);
-            label = m.Groups[3].Value;
-            return d.TotalSeconds >= 1 && d.TotalDays < 7;
+            return NaturalDate.Duration(s, out d, out label);
         }
 
         string HumanDur(TimeSpan d)
@@ -765,9 +763,25 @@ namespace Shade
             _recPill.StopClicked += StopRecording;
             _recPill.Show();
             rec.Finished += r => { try { BeginInvoke((Action)(() => OnRecordFinished(r))); } catch { } };
+            rec.AudioLost += r => { try { BeginInvoke((Action)(() => OnAudioLost(r))); } catch { } };
             rec.Start();
             if (!_sec.Enabled) _sec.Start();
             Kick();
+        }
+
+        void OnAudioLost(Recorder r)
+        {
+            if (_rec != r || _recStopping) return;
+            new CardToast(_wa, _d, L("Sound was interrupted", "Звук прервался"),
+                L("The video is still recording", "Видео продолжает записываться") + " · " + LostTracks(r), lifeMs: 8000).Show();
+        }
+
+        string LostTracks(Recorder r)
+        {
+            var l = new System.Collections.Generic.List<string>();
+            if (r.SysLost) l.Add(L("system sound", "звук системы"));
+            if (r.MicLost) l.Add(L("microphone", "микрофон"));
+            return string.Join(", ", l);
         }
 
         void StopRecording()
@@ -806,6 +820,7 @@ namespace Shade
             string link = miss.Count > 0
                 ? L("Not recorded: ", "Не записано: ") + string.Join(", ", miss)
                 : L("Click to play", "Нажмите, чтобы открыть");
+            if (r.SysLost || r.MicLost) link = L("Sound interrupted: ", "Звук прервался: ") + LostTracks(r);
             Bitmap thumb = null;
             try { if (r.Thumb != null) thumb = Gfx.CoverCrop(r.Thumb, 224, 144); } catch { }
             string path = r.Path;

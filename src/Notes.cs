@@ -25,46 +25,64 @@ namespace Shade
         static string FilePath => Path.Combine(Settings.Dir, "notes.txt");
         static string OldPath => Path.Combine(Settings.Dir, "note.txt");
 
+        /// <summary>notes.txt couldn't be read; what is in it joins the list as soon as it can be (see <see cref="Save"/>).</summary>
+        public static bool Unread { get; private set; }
+
         public static List<NoteItem> Load()
         {
+            var list = Read(true);
+            Unread = list == null;
+            return list ?? new List<NoteItem>();
+        }
+
+        /// <summary>null — the file is there but can't be read.</summary>
+        static List<NoteItem> Read(bool wait)
+        {
             var list = new List<NoteItem>();
-            try
+            bool old = !File.Exists(FilePath) && !File.Exists(FilePath + ".bak");
+            var lines = DataFile.Read(old ? OldPath : FilePath, wait);
+            if (lines == null) return null;
+            if (old)
             {
-                if (File.Exists(FilePath))
-                {
-                    foreach (var line in File.ReadAllLines(FilePath, Encoding.UTF8))
-                    {
-                        var p = line.Split(new[] { '\u001F' }, 4);
-                        if (p.Length < 4) continue;
-                        var n = new NoteItem { Id = p[0], Text = p[3] };
-                        int.TryParse(p[1], out n.Rem);
-                        if (long.TryParse(p[2], out long t) && t > 0) n.When = new DateTime(t);
-                        list.Add(n);
-                    }
-                }
-                else if (File.Exists(OldPath))
-                {
-                    // v1.1 single note → one item per line
-                    foreach (var line in File.ReadAllLines(OldPath, Encoding.UTF8))
-                        if (line.Trim().Length > 0) list.Add(new NoteItem { Text = line.Trim() });
-                }
+                // v1.1 single note → one item per line
+                foreach (var line in lines)
+                    if (line.Trim().Length > 0) list.Add(new NoteItem { Text = line.Trim() });
+                return list;
             }
-            catch { }
+            bool damaged = false;
+            foreach (var line in lines)
+            {
+                if (line.Length == 0) continue;
+                var p = line.Split(new[] { '\u001F' }, 4);
+                if (p.Length < 4) { damaged = true; continue; }
+                var n = new NoteItem { Id = p[0], Text = p[3] };
+                if (int.TryParse(p[1], out int rem) && long.TryParse(p[2], out long t) && t >= 0 && t <= DateTime.MaxValue.Ticks)
+                {
+                    n.Rem = rem;
+                    n.When = new DateTime(t);
+                }
+                else damaged = true;   // the reminder is lost, the text isn't
+                list.Add(n);
+            }
+            if (damaged) DataFile.KeepDamaged(FilePath);
             return list;
         }
 
-        public static void Save(List<NoteItem> list)
+        /// <summary>After a failed load nothing is written until the file can be read; its notes are then added to <paramref name="list"/>.</summary>
+        public static bool Save(List<NoteItem> list)
         {
-            try
+            if (Unread)
             {
-                Directory.CreateDirectory(Settings.Dir);
-                var sb = new StringBuilder();
-                foreach (var n in list)
-                    sb.Append(n.Id).Append('\u001F').Append(n.Rem).Append('\u001F').Append(n.When.Ticks).Append('\u001F')
-                      .AppendLine((n.Text ?? "").Replace("\r", " ").Replace("\n", " ").Replace("\u001F", " "));
-                File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
+                var disk = Read(false);
+                if (disk == null) return false;
+                foreach (var n in disk) if (!list.Exists(x => x.Id == n.Id)) list.Add(n);
+                Unread = false;
             }
-            catch { }
+            var sb = new StringBuilder();
+            foreach (var n in list)
+                sb.Append(n.Id).Append('\u001F').Append(n.Rem).Append('\u001F').Append(n.When.Ticks).Append('\u001F')
+                  .AppendLine((n.Text ?? "").Replace("\r", " ").Replace("\n", " ").Replace("\u001F", " "));
+            return DataFile.Write(FilePath, sb.ToString());
         }
     }
 
@@ -108,6 +126,7 @@ namespace Shade
         {
             hit = new Hit();
             if (string.IsNullOrWhiteSpace(text)) return false;
+            text = PlainDigits(text);
 
             // relative: "через 2 часа", "in 20 minutes"
             var m = ReRelRu.Match(text);
@@ -115,7 +134,7 @@ namespace Shade
             if (m.Success)
             {
                 var span = Relative(m);
-                if (span > TimeSpan.Zero && span.TotalDays < 3660)
+                if (span > TimeSpan.Zero)
                 {
                     hit.When = now + span; hit.S1 = m.Index; hit.L1 = m.Length; hit.Relative = true;
                     return true;
@@ -180,15 +199,62 @@ namespace Shade
             string u = m.Groups[2].Value.ToLowerInvariant();
             double v = 1;
             if (n.Length > 0 && !double.TryParse(n, NumberStyles.Float, CultureInfo.InvariantCulture, out v))
+            {
+                if (char.IsDigit(n[0])) return TimeSpan.Zero;   // more digits than a double holds
                 v = n.StartsWith("half") ? 0.5 : 1;
+            }
             if (u == "полчаса") return TimeSpan.FromMinutes(30);
-            if (u.StartsWith("сек") || u.StartsWith("sec")) return TimeSpan.FromSeconds(v);
-            if (u.StartsWith("мин") || u.StartsWith("min")) return TimeSpan.FromMinutes(v);
-            if (u.StartsWith("ч") || u.StartsWith("h")) return TimeSpan.FromHours(v);
-            if (u.StartsWith("д") || u.StartsWith("day")) return TimeSpan.FromDays(v);
-            if (u.StartsWith("нед") || u.StartsWith("week")) return TimeSpan.FromDays(7 * v);
+            if (u.StartsWith("сек") || u.StartsWith("sec")) return Span(v, 1);
+            if (u.StartsWith("мин") || u.StartsWith("min")) return Span(v, 60);
+            if (u.StartsWith("ч") || u.StartsWith("h")) return Span(v, 3600);
+            if (u.StartsWith("д") || u.StartsWith("day")) return Span(v, 86400);
+            if (u.StartsWith("нед") || u.StartsWith("week")) return Span(v, 7 * 86400);
             return TimeSpan.Zero;
         }
+
+        /// <summary>Zero when it is 10 years or more: TimeSpan and DateTime throw on what doesn't fit.</summary>
+        static TimeSpan Span(double v, double unitSeconds)
+        {
+            double s = v * unitSeconds;
+            return s >= 0 && s < 3660.0 * 86400 ? TimeSpan.FromSeconds(s) : TimeSpan.Zero;
+        }
+
+        /// <summary>\d also matches digits of other scripts, which int.Parse rejects. The length stays the same.</summary>
+        static string PlainDigits(string s)
+        {
+            StringBuilder sb = null;
+            for (int i = 0; i < s.Length; i++)
+                if (s[i] > '9' && char.IsDigit(s[i])) (sb ?? (sb = new StringBuilder(s)))[i] = (char)('0' + (int)char.GetNumericValue(s[i]));
+            return sb == null ? s : sb.ToString();
+        }
+
+        static readonly Regex ReDur = new Regex(
+            @"^(\d+(?:[.,]\d+)?)\s*(h|hr|hrs|hours?|ч|час|часа|часов|m|min|mins|minutes?|м|мин|минут|минуты|минута|s|sec|secs|seconds?|с|сек|секунд|секунды)?(?=\s|$)\s*(.*)$",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        /// <summary>"25 tea", "1.5 h", "30s": a length from a second to a week, minutes unless a unit is given.</summary>
+        public static bool Duration(string s, out TimeSpan d, out string label)
+        {
+            d = TimeSpan.Zero; label = null;
+            var m = ReDur.Match(PlainDigits(s));
+            if (!m.Success) return false;
+            if (!double.TryParse(m.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return false;
+            string u = m.Groups[2].Value.ToLowerInvariant();
+            d = Span(v, u.StartsWith("h") || u.StartsWith("ч") ? 3600 : u.StartsWith("s") || u.StartsWith("с") ? 1 : 60);
+            label = s.Substring(m.Groups[3].Index, m.Groups[3].Length);
+            return d.TotalSeconds >= 1 && d.TotalDays < 7;
+        }
+
+        /// <summary>Both texts name the date in the same words (or neither names one), so an edit left it alone.</summary>
+        public static bool SameDate(string a, string b, DateTime now)
+        {
+            bool ha = Find(a, now, out var x), hb = Find(b, now, out var y);
+            if (ha != hb) return false;
+            return !ha || string.Equals(Words(a, x), Words(b, y), StringComparison.OrdinalIgnoreCase);
+        }
+
+        static string Words(string s, Hit h) =>
+            Regex.Replace(s.Substring(h.S1, h.L1) + (h.L2 > 0 ? " " + s.Substring(h.S2, h.L2) : ""), @"[\s,]+", " ").Trim();
 
         static int MonthOf(string s)
         {
@@ -203,7 +269,7 @@ namespace Shade
         static bool MakeDate(int y, int mo, int d, DateTime now, bool yearGiven, out DateTime date)
         {
             date = default;
-            if (mo < 1 || mo > 12 || d < 1 || d > DateTime.DaysInMonth(y, mo)) return false;
+            if (y < 1 || y >= 9999 || mo < 1 || mo > 12 || d < 1 || d > DateTime.DaysInMonth(y, mo)) return false;
             date = new DateTime(y, mo, d);
             if (!yearGiven && date < now.Date) { if (d > DateTime.DaysInMonth(y + 1, mo)) return false; date = new DateTime(y + 1, mo, d); }
             return true;
