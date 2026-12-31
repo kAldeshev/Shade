@@ -202,14 +202,23 @@ namespace Shade
                 var r = new Recorder(new Rectangle(0, 0, 64, 64), F("a.mp4"), false, true);
                 r.AudioLost += _ => told++;
                 r.Start();
-                // the video encoder may need several seconds before it takes the first frames
-                var written = (long[])typeof(Recorder).GetField("_written", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(r);
-                for (int i = 0; i < 300 && written.Max() < Resampler.Out / 2; i++) Thread.Sleep(50);
-                Thread.Sleep(500); r.Stop(); r.Wait(15000);
+                Thread.Sleep(1500); r.Stop(); r.Wait(15000);
                 Eq(null, r.Error, "error"); Eq(true, r.MicLost); Eq(false, r.SysLost); Eq(1, told);
                 Eq(true, new FileInfo(F("a.mp4")).Length > 1000, "file");
             }
             finally { Recorder.OpenAudio = real; }
+        }
+
+        /// <summary>Stop right after the start: still a clip the app accepts (longer than 0.2 s).</summary>
+        public static void ShortRecording()
+        {
+            foreach (int ms in new[] { 0, 300, 1000 })
+            {
+                var r = new Recorder(new Rectangle(0, 0, 320, 200), F("s" + ms + ".mp4"), false, false);
+                r.Start(); Thread.Sleep(ms); r.Stop(); r.Wait(10000);
+                Eq(null, r.Error, ms + " ms"); Eq(true, r.Duration.TotalSeconds > 0.2 && r.Duration.TotalSeconds < 2, ms + " ms: " + r.Duration);
+                Eq(true, new FileInfo(r.Path).Length > 1000, ms + " ms: file");
+            }
         }
 
         // ───────── keyboard ─────────

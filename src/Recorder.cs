@@ -326,7 +326,7 @@ namespace Shade
         /// <summary>true — the speakers, false — the microphone; tests put a failing device here.</summary>
         public static Func<bool, AudioCap> OpenAudio = AudioCap.Open;
 
-        const int Fps = 30;
+        const int Fps = 30, MinMs = 500;
         volatile bool _stop;
         readonly object _lock = new object();
         MF.IMFSinkWriter _w;
@@ -373,7 +373,9 @@ namespace Shade
                 HasSys = sys != null; HasMic = mic != null;
 
                 MF.Check(MF.MFCreateAttributes(out var attr, 2));
-                attr.SetUINT32(MF.READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1);
+                // Windows' software encoder on purpose: hardware ones may stall for 4-9 seconds on their first frames
+                // (seen on Intel Iris Xe), and the start of every recording was lost. It also takes less CPU here.
+                attr.SetUINT32(MF.READWRITE_ENABLE_HARDWARE_TRANSFORMS, 0);
                 MF.Check(MF.MFCreateSinkWriterFromURL(Path, IntPtr.Zero, attr, out _w));
                 MF.Release(attr);
 
@@ -426,7 +428,7 @@ namespace Shade
 
                 const long frameT = 10000000L / Fps;
                 long frame = 0, lastT = -1;
-                while (!_stop)
+                while (!_stop || _clock.ElapsedMilliseconds < MinMs) // Stop pressed while starting still gives a clip
                 {
                     long t = (long)(_clock.Elapsed.TotalMilliseconds * 10000);
                     if (t <= lastT) t = lastT + 1;
@@ -507,7 +509,7 @@ namespace Shade
             try { cap.Start(); } catch { alive = false; Lost(cap); }
             while (true)
             {
-                bool last = _stop;
+                bool last = _stop && _clock.ElapsedMilliseconds >= MinMs;
                 if (!last) Thread.Sleep(10);
                 r.Frames = 0;
                 if (alive)
